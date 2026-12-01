@@ -1,0 +1,209 @@
+/* ==========================================================================
+   Plaza Iparragirre 3D — Apple iOS 26/27 Liquid Glass Optical Token System
+   Calibrated directly against sdegenaar/liquid_glass_widgets:
+   - ios27Dark / ios27Light optical glass (saturation 1.85, 135deg rimLight,
+     paraxial meniscus rim highlight, bodyShade 0.28, GlassShadow elevation)
+   - GlassDefaults press physics (150ms lift inflate, 60ms crisp release,
+     +14% ambient brightening, 26pt continuous sheet/card corners)
+   - Flat global z-index stack & full mobile safe-area inset tokens
+   ========================================================================== */
+
+:root {
+  /* ---- iOS 27 Liquid Glass Optical Surfaces ---- */
+  --lg-glass-bg: rgba(28, 30, 36, 0.42);
+  --lg-glass-bg-strong: rgba(24, 26, 32, 0.62);
+  --lg-glass-bg-sheet: rgba(24, 25, 30, 0.72);
+  --lg-glass-bg-hover: rgba(42, 45, 54, 0.52);
+  --lg-glass-bg-pressed: rgba(255, 255, 255, 0.22); /* +14% ambientBaseLightDark lift */
+  --lg-glass-lens: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.12) 52%,
+    rgba(255, 255, 255, 0.17) 100%
+  );
+  --lg-glass-sheen: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(255, 255, 255, 0.06) 34%,
+    rgba(255, 255, 255, 0.0) 60%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+
+  /* Inset-grouped solid cards inside sheets (GlassSurfaceStyle.solid — #1C1C1E) */
+  --lg-solid-card: rgba(28, 28, 32, 0.78);
+  --lg-solid-well: rgba(16, 17, 21, 0.54);
+  --lg-solid-tile: rgba(255, 255, 255, 0.07);
+  --lg-solid-tile-hover: rgba(255, 255, 255, 0.13);
+
+  /* Backdrop Optical Filters (calibrated for crisp refraction & mobile 60fps) */
+  --lg-blur: blur(22px) saturate(185%) brightness(1.06);
+  --lg-blur-heavy: blur(30px) saturate(195%) brightness(1.04);
+  --lg-blur-lens: blur(14px) saturate(200%) brightness(1.1);
+
+  /* Meniscus Specular Rim Highlights (135deg upper-left iOS 26/27 lightAngle) */
+  --lg-border: rgba(255, 255, 255, 0.22);
+  --lg-border-strong: rgba(255, 255, 255, 0.34);
+  --lg-border-subtle: rgba(255, 255, 255, 0.11);
+  --lg-rim-inset:
+    inset 0 1px 0.75px rgba(255, 255, 255, 0.42),
+    inset 0 -0.75px 0.75px rgba(255, 255, 255, 0.14),
+    inset 1px 0 0.75px rgba(255, 255, 255, 0.16);
+  --lg-rim-lens:
+    inset 0 1px 1px rgba(255, 255, 255, 0.62),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.2),
+    inset 0.5px 0 0.75px rgba(255, 255, 255, 0.26);
+
+  /* Inverse-Clipped Glass Elevation Shadows (GlassShadow.elevation + contact) */
+  --lg-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.28),
+    0 2px 6px rgba(0, 0, 0, 0.16);
+  --lg-shadow-lens:
+    0 4px 12px rgba(0, 0, 0, 0.24),
+    0 1px 3px rgba(0, 0, 0, 0.14);
+  --lg-shadow-sheet:
+    0 24px 60px rgba(0, 0, 0, 0.46),
+    0 6px 18px rgba(0, 0, 0, 0.24);
+
+  /* Native iOS 27 System Accents + Warm Plaza Heritage Accents */
+  --lg-accent: #0a84ff;
+  --lg-accent-hover: #2997ff;
+  --lg-accent-soft: rgba(10, 132, 255, 0.22);
+  --lg-green: #34c759;
+  --lg-amber: #ffd60a;
+
+  /* ---- Compatibility Aliases (--ui-*) mapped to Liquid Glass System ---- */
+  --ui-surface: var(--lg-glass-bg);
+  --ui-surface-strong: var(--lg-glass-bg-strong);
+  --ui-surface-well: var(--lg-solid-well);
+  --ui-surface-subtle: rgba(255, 255, 255, 0.08);
+  --ui-surface-hover: rgba(255, 255, 255, 0.15);
+  --ui-surface-active: rgba(255, 255, 255, 0.2);
+
+  --ui-backdrop: rgba(8, 10, 14, 0.42);
+  --ui-backdrop-modal: rgba(6, 8, 12, 0.56);
+
+  --ui-limestone: #ffffff;
+  --ui-sandstone: #ffffff;
+  --ui-brass: #ffd60a;
+  --ui-terracotta: #0a84ff;
+  --ui-terracotta-hover: #2997ff;
+  --ui-ink: #111216;
+  --ui-stone-muted: rgba(235, 235, 245, 0.72);
+  --ui-stone-dim: rgba(235, 235, 245, 0.48);
+
+  --ui-text: #ffffff;
+  --ui-text-secondary: rgba(235, 235, 245, 0.76);
+  --ui-text-muted: rgba(235, 235, 245, 0.56);
+
+  --ui-hairline: 1px;
+  --ui-border: var(--lg-border);
+  --ui-border-subtle: var(--lg-border-subtle);
+  --ui-border-active: var(--lg-border-strong);
+  --ui-border-brass: rgba(255, 255, 255, 0.48);
+  --ui-border-accent: rgba(10, 132, 255, 0.65);
+
+  --ui-blur: var(--lg-blur);
+  --ui-blur-heavy: var(--lg-blur-heavy);
+
+  --ui-shadow-sm: var(--lg-shadow);
+  --ui-shadow-md: var(--lg-shadow);
+  --ui-shadow-lg: var(--lg-shadow-sheet);
+  --ui-inset-top: var(--lg-rim-inset);
+  --ui-focus-ring: 0 0 0 2.5px rgba(10, 132, 255, 0.65);
+
+  /* Typography — Apple SF Pro System Stack */
+  --ui-font-serif: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", sans-serif;
+  --ui-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+  --ui-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, monospace;
+
+  --ui-text-2xs: 10px;
+  --ui-text-xs: 11.5px;
+  --ui-text-sm: 13px;
+  --ui-text-base: 14.5px;
+  --ui-text-md: 16px;
+  --ui-text-lg: 20px;
+  --ui-text-xl: 26px;
+
+  --ui-leading-none: 1;
+  --ui-leading-tight: 1.2;
+  --ui-leading-normal: 1.45;
+  --ui-leading-relaxed: 1.62;
+
+  --ui-tracking-tight: -0.02em;
+  --ui-tracking-normal: -0.005em;
+  --ui-tracking-wide: 0.04em;
+  --ui-tracking-eyebrow: 0.08em;
+
+  /* Continuous iOS 26/27 Radii (GlassDefaults: 16, 20, 26pt cards, 9999 capsule) */
+  --ui-radius-xs: 10px;
+  --ui-radius-sm: 14px;
+  --ui-radius-md: 20px;
+  --ui-radius-lg: 26px;
+  --ui-radius-sheet: 32px;
+  --ui-radius-pill: 9999px;
+
+  /* Spacing & Touch Targets */
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 20px;
+  --ui-space-6: 24px;
+  --ui-tap-min: 44px;
+  --ui-icon-sm: 15px;
+  --ui-icon-md: 18px;
+
+  /* Safe-Area Insets */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --sat: var(--safe-top);
+  --sab: var(--safe-bottom);
+  --sal: var(--safe-left);
+  --sar: var(--safe-right);
+
+  --ui-edge-top: calc(12px + var(--safe-top));
+  --ui-edge-bottom: calc(16px + var(--safe-bottom));
+  --ui-edge-left: calc(12px + var(--safe-left));
+  --ui-edge-right: calc(12px + var(--safe-right));
+
+  /* Liquid Morph & Spring Curves (GlassDefaults: 150ms lift / 60ms release / spring) */
+  --ui-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --ui-ease-spring: cubic-bezier(0.22, 1.18, 0.36, 1);
+  --ui-ease-snappy: cubic-bezier(0.2, 0, 0, 1);
+  --ui-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ui-dur-release: 60ms;
+  --ui-dur-fast: 150ms;
+  --ui-dur-base: 240ms;
+  --ui-dur-sheet: 340ms;
+
+  /* Flat Global Z-Index Architecture */
+  --ui-z-canvas: 0;
+  --ui-z-look: 12;
+  --ui-z-touch: 18;
+  --ui-z-crosshair: 20;
+  --ui-z-hud: 24;
+  --ui-z-prompt: 26;
+  --ui-z-time: 27;
+  --ui-z-minimap: 28;
+  --ui-z-toast: 30;
+  --ui-z-sheet: 34;
+  --ui-z-poi-modal: 42;
+  --ui-z-modal: 50;
+}
+
+@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) {
+  :root {
+    --ui-hairline: 0.75px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ui-dur-release: 1ms;
+    --ui-dur-fast: 1ms;
+    --ui-dur-base: 1ms;
+    --ui-dur-sheet: 1ms;
+  }
+}

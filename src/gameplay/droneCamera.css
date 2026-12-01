@@ -1,0 +1,116 @@
+/* ==========================================================================
+   Plaza Iparragirre 3D — Txori-bista (Drone Aerial Orbit Camera)
+   Apple iOS 26/27 Liquid Glass Floating Pill
+   Consumes shared --lg-* and --ui-* optical tokens from ../ui/tokens.css
+   ========================================================================== */
+
+.pdc-root {
+  position: fixed;
+  inset: 0;
+  z-index: auto;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  font-family: var(--ui-font-sans);
+  color: var(--ui-text);
+  line-height: var(--ui-leading-normal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.pdc-root *,
+.pdc-root *::before,
+.pdc-root *::after {
+  box-sizing: border-box;
+}
+
+.pdc-pill {
+  position: fixed;
+  bottom: var(--ui-edge-bottom, calc(16px + env(safe-area-inset-bottom, 0px)));
+  left: 50%;
+  z-index: 29;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--ui-tap-min, 44px);
+  max-width: calc(100vw - 32px - var(--sal, var(--safe-left, 0px)) - var(--sar, var(--safe-right, 0px)));
+  padding: 0 18px;
+  margin: 0;
+  border-radius: var(--ui-radius-pill, 9999px);
+  background-color: var(--lg-glass-bg);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  border: var(--ui-hairline, 1px) solid var(--lg-border);
+  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: var(--ui-text-sm);
+  font-weight: 500;
+  letter-spacing: var(--ui-tracking-normal);
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  touch-action: manipulation;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%) translateY(10px) scale(0.96);
+  transition:
+    opacity var(--ui-dur-base) var(--ui-ease),
+    transform var(--ui-dur-base) var(--ui-ease),
+    visibility var(--ui-dur-base),
+    background-color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    box-shadow var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.pdc-pill.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+
+.pdc-pill:hover {
+  background-color: var(--lg-glass-bg-hover);
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-shadow), var(--lg-rim-lens);
+  transform: translateX(-50%) translateY(-1.5px) scale(1);
+}
+
+.pdc-pill:active,
+.pdc-pill.is-pressed {
+  background-color: var(--lg-glass-bg-pressed);
+  border-color: var(--lg-border-strong);
+  transform: translateX(-50%) translateY(0) scale(0.975);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+.pdc-pill:focus-visible {
+  box-shadow: var(--ui-focus-ring), var(--lg-shadow), var(--lg-rim-inset);
+}
+
+.pdc-pill-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--ui-text-secondary);
+  pointer-events: none;
+  transition: color var(--ui-dur-fast) var(--ui-ease);
+}
+
+.pdc-pill:hover .pdc-pill-icon {
+  color: var(--ui-text);
+}
+
+.pdc-pill-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}

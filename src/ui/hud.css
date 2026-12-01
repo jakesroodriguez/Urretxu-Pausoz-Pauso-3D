@@ -1,0 +1,1884 @@
+/* ==========================================================================
+   Plaza Iparragirre 3D — Apple iOS 26/27 Liquid Glass HUD
+   Calibrated directly against sdegenaar/liquid_glass_widgets using shared
+   --lg-* and --ui-* optical tokens from ./tokens.css
+   ========================================================================== */
+
+/* Root overlay: flat z-index: auto avoids trapping child modals below touch/POI layers */
+.plaza-hud {
+  position: fixed;
+  inset: 0;
+  z-index: auto;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: var(--ui-font-sans);
+  color: var(--ui-text);
+  line-height: var(--ui-leading-normal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.plaza-hud.is-chrome-hidden .ph-topbar,
+.plaza-hud.is-chrome-hidden .ph-time-pill,
+.plaza-hud.is-chrome-hidden .ph-hint-pill,
+.plaza-hud.is-chrome-hidden .ph-minimap-card,
+.plaza-hud.is-chrome-hidden .ph-crosshair,
+.plaza-hud.is-chrome-hidden .ph-dock,
+.plaza-hud.is-chrome-hidden .ph-toast,
+.plaza-hud.is-chrome-hidden .ph-sheet-backdrop,
+.plaza-hud.is-chrome-hidden .ph-modal-backdrop {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+
+.plaza-hud *,
+.plaza-hud *::before,
+.plaza-hud *::after {
+  box-sizing: border-box;
+}
+
+.plaza-hud button {
+  font-family: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.plaza-hud button:focus-visible {
+  box-shadow: var(--ui-focus-ring);
+}
+
+/* Shared iOS 27 Crystalline Liquid Glass Floating Surface */
+.ph-surface {
+  background-color: var(--lg-glass-bg);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+}
+
+/* ==========================================================================
+   1. FLOATING LIQUID GLASS TOP BAR (z-index: --ui-z-hud = 24)
+   ========================================================================== */
+.ph-topbar {
+  position: fixed;
+  top: var(--ui-edge-top);
+  left: var(--ui-edge-left);
+  right: var(--ui-edge-right);
+  z-index: var(--ui-z-hud);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  pointer-events: none;
+}
+
+/* Left: Clean Apple SF Pro museum brand capsule */
+.ph-brand-pill {
+  position: relative;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: var(--ui-radius-pill);
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.ph-brand-name {
+  font-family: var(--ui-font-serif);
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: var(--ui-tracking-tight);
+  color: var(--ui-text);
+  line-height: var(--ui-leading-none);
+}
+
+.ph-brand-sep {
+  width: var(--ui-hairline);
+  height: 12px;
+  background: var(--lg-border);
+  flex-shrink: 0;
+}
+
+.ph-brand-place {
+  font-size: var(--ui-text-xs);
+  font-weight: 500;
+  letter-spacing: var(--ui-tracking-wide);
+  text-transform: uppercase;
+  color: var(--ui-text-secondary);
+  line-height: var(--ui-leading-none);
+}
+
+/* Right: Floating Liquid Glass cluster */
+.ph-top-actions {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  flex-shrink: 0;
+}
+
+/* iOS 27 Pro Camera Lens Capsule (0.5x / 1x) with Lifted Refractive Lens */
+.ph-lens-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--ui-radius-pill);
+  touch-action: manipulation;
+  transition:
+    background-color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.ph-lens-pill:hover {
+  background-color: var(--lg-glass-bg-hover);
+  border-color: var(--lg-border-strong);
+}
+
+.ph-lens-pill:active,
+.ph-lens-pill.is-pressed {
+  background-color: var(--lg-glass-bg-pressed);
+  border-color: var(--lg-border-strong);
+  transform: scale(1.03);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+.ph-lens-opt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 32px;
+  border-radius: var(--ui-radius-pill);
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--ui-text-secondary);
+  border: var(--ui-hairline) solid transparent;
+  transition:
+    background var(--ui-dur-base) var(--ui-ease),
+    color var(--ui-dur-fast) var(--ui-ease),
+    border-color var(--ui-dur-fast) var(--ui-ease),
+    box-shadow var(--ui-dur-base) var(--ui-ease),
+    transform var(--ui-dur-fast) var(--ui-ease-spring);
+}
+
+.ph-lens-opt.is-active {
+  background: var(--lg-glass-lens);
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  color: var(--lg-amber);
+  font-weight: 650;
+}
+
+.ph-lens-pill:active .ph-lens-opt.is-active,
+.ph-lens-pill.is-pressed .ph-lens-opt.is-active {
+  transform: scale(1.04);
+}
+
+/* Floating Liquid Glass Top Action Pills (Mapa, Ezarpenak) */
+.ph-top-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  min-width: 40px;
+  padding: 0 14px;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-text-sm);
+  font-weight: 500;
+  letter-spacing: var(--ui-tracking-normal);
+  color: var(--ui-text);
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition:
+    background-color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    color var(--ui-dur-release) var(--ui-ease-snappy),
+    box-shadow var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.ph-top-btn svg {
+  width: var(--ui-icon-sm);
+  height: var(--ui-icon-sm);
+  flex-shrink: 0;
+  color: var(--ui-text-secondary);
+  transition: color var(--ui-dur-fast) var(--ui-ease);
+}
+
+.ph-top-btn:hover {
+  background-color: var(--lg-glass-bg-hover);
+  border-color: var(--lg-border-strong);
+}
+
+.ph-top-btn:hover svg {
+  color: var(--ui-text);
+}
+
+.ph-top-btn:active,
+.ph-top-btn.is-pressed {
+  background-color: var(--lg-glass-bg-pressed);
+  border-color: var(--lg-border-strong);
+  transform: scale(1.03);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+.ph-top-btn.is-active {
+  background-color: var(--lg-glass-bg-strong);
+  background-image: var(--lg-glass-lens);
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  color: var(--ui-text);
+}
+
+.ph-top-btn.is-active svg {
+  color: var(--ui-text);
+}
+
+.ph-top-btn--mute {
+  width: 40px;
+  padding: 0;
+}
+
+.ph-mute-icon {
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.ph-top-btn--mute.is-muted {
+  color: var(--ui-text-secondary);
+}
+
+.ph-top-btn--mute.is-muted .ph-mute-icon {
+  opacity: 0.78;
+}
+
+/* Expand touch hit target to 44px on coarse pointers without inflating visual pill */
+@media (pointer: coarse) {
+  .ph-lens-pill::after,
+  .ph-top-btn::after {
+    content: "";
+    position: absolute;
+    inset: -3px -2px;
+  }
+
+  .plaza-hud .ph-time-opt::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
+}
+
+/* ==========================================================================
+   1B. CENTERED LIQUID GLASS TIME-OF-DAY SWITCHER PILL (z-index: --ui-z-time)
+   ========================================================================== */
+.ph-time-pill {
+  position: fixed;
+  top: var(--ui-edge-top);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--ui-z-time);
+  pointer-events: auto;
+  touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 3px;
+  gap: 3px;
+  border-radius: var(--ui-radius-pill);
+  transition:
+    opacity var(--ui-dur-fast) var(--ui-ease-out),
+    background-color var(--ui-dur-fast) var(--ui-ease),
+    border-color var(--ui-dur-fast) var(--ui-ease);
+}
+
+.ph-time-pill:hover {
+  border-color: var(--lg-border-strong);
+}
+
+.plaza-hud .ph-time-opt {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 32px;
+  border-radius: var(--ui-radius-pill);
+  color: var(--ui-text-secondary);
+  background: transparent;
+  border: var(--ui-hairline) solid transparent;
+  touch-action: manipulation;
+  transition:
+    background var(--ui-dur-release) var(--ui-ease-snappy),
+    color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    box-shadow var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.plaza-hud .ph-time-opt svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.plaza-hud .ph-time-opt:hover {
+  color: var(--ui-text);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.plaza-hud .ph-time-opt:active,
+.plaza-hud .ph-time-opt.is-pressed {
+  background: var(--lg-glass-bg-pressed);
+  transform: scale(1.04);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+.plaza-hud .ph-time-opt.is-active {
+  background: var(--lg-glass-lens);
+  border: var(--ui-hairline) solid var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  color: var(--ui-text);
+}
+
+/* ==========================================================================
+   2. DESKTOP UNLOCKED HINT PILL (z-index: --ui-z-hud = 24)
+   ========================================================================== */
+.ph-hint-pill {
+  position: fixed;
+  top: calc(var(--ui-edge-top) + 48px);
+  left: 50%;
+  z-index: var(--ui-z-hud);
+  transform: translateX(-50%) translateY(-6px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-text-xs);
+  font-weight: 500;
+  color: var(--ui-text-secondary);
+  white-space: nowrap;
+  max-width: calc(100vw - 470px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--ui-dur-base) var(--ui-ease),
+    transform var(--ui-dur-base) var(--ui-ease),
+    visibility var(--ui-dur-base);
+}
+
+.ph-hint-pill.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+.ph-hint-sep {
+  opacity: 0.42;
+}
+
+/* ==========================================================================
+   3. COLLAPSIBLE LIQUID GLASS MINIMAP CARD (z-index: --ui-z-minimap = 28)
+   ========================================================================== */
+.ph-minimap-card {
+  position: fixed;
+  top: calc(var(--ui-edge-top) + 48px);
+  right: var(--ui-edge-right);
+  z-index: var(--ui-z-minimap);
+  padding: 8px;
+  border-radius: var(--ui-radius-md);
+  background-color: var(--lg-glass-bg-strong);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+  transform-origin: top right;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity var(--ui-dur-base) var(--ui-ease),
+    transform var(--ui-dur-base) var(--ui-ease),
+    visibility var(--ui-dur-base);
+}
+
+.ph-minimap-card.is-collapsed {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-6px) scale(0.95);
+}
+
+.ph-minimap-wrap {
+  position: relative;
+  width: 164px;
+  height: 164px;
+  border-radius: var(--ui-radius-sm);
+  overflow: hidden;
+  background: var(--lg-solid-well);
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+}
+
+.ph-minimap-canvas {
+  display: block;
+  width: 164px;
+  height: 164px;
+  cursor: default;
+  touch-action: manipulation;
+}
+
+.ph-minimap-canvas.is-hovering-landmark {
+  cursor: pointer;
+}
+
+.ph-minimap-caption {
+  width: 100%;
+  padding: 0 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.ph-minimap-caption-text {
+  font-size: var(--ui-text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.015em;
+  color: var(--ui-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 158px;
+  transition: color var(--ui-dur-fast) var(--ui-ease);
+}
+
+.ph-minimap-caption-text.is-active {
+  color: var(--ui-text);
+}
+
+/* ==========================================================================
+   4. CENTER CROSSHAIR (1st Person + Pointer Lock Only)
+   ========================================================================== */
+.ph-crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: var(--ui-z-crosshair);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ui-text);
+  border: 1px solid rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%) scale(0.7);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--ui-dur-fast) var(--ui-ease),
+    transform var(--ui-dur-fast) var(--ui-ease);
+}
+
+.ph-crosshair.is-visible {
+  opacity: 0.92;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+/* ==========================================================================
+   5. FLOATING LIQUID GLASS TOAST PILL (z-index: --ui-z-toast = 30)
+   ========================================================================== */
+.ph-toast {
+  position: fixed;
+  bottom: calc(var(--ui-edge-bottom) + 58px);
+  left: 50%;
+  z-index: var(--ui-z-toast);
+  transform: translateX(-50%) translateY(8px);
+  padding: 9px 18px;
+  border-radius: var(--ui-radius-pill);
+  background-color: var(--lg-glass-bg-strong);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  border: var(--ui-hairline) solid var(--lg-border-strong);
+  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  font-weight: 500;
+  letter-spacing: var(--ui-tracking-normal);
+  white-space: nowrap;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--ui-dur-base) var(--ui-ease),
+    transform var(--ui-dur-base) var(--ui-ease-spring),
+    visibility var(--ui-dur-base);
+}
+
+.ph-toast.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ==========================================================================
+   6. DESKTOP FLOATING LIQUID GLASS BOTTOM CAPSULE (z-index: --ui-z-hud = 24)
+   ========================================================================== */
+.ph-dock {
+  position: fixed;
+  bottom: var(--ui-edge-bottom);
+  left: 50%;
+  z-index: var(--ui-z-hud);
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--ui-radius-pill);
+  background-color: var(--lg-glass-bg);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  pointer-events: auto;
+  max-width: calc(100vw - 32px);
+}
+
+.ph-dock-sep {
+  width: var(--ui-hairline);
+  height: 18px;
+  background: var(--lg-border);
+  flex-shrink: 0;
+}
+
+.ph-dock-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--lg-solid-well);
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+}
+
+.ph-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-text-sm);
+  font-weight: 500;
+  color: var(--ui-text-secondary);
+  border: var(--ui-hairline) solid transparent;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition:
+    background var(--ui-dur-release) var(--ui-ease-snappy),
+    color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    box-shadow var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.ph-dock-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.ph-dock-btn:hover {
+  color: var(--ui-text);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.ph-dock-btn:active,
+.ph-dock-btn.is-pressed {
+  background: var(--lg-glass-bg-pressed);
+  transform: scale(1.03);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+.ph-dock-btn.is-active {
+  background: var(--lg-glass-lens);
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  color: var(--ui-text);
+  font-weight: 600;
+}
+
+.ph-dock-btn--mono {
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-xs);
+  font-variant-numeric: tabular-nums;
+  padding: 0 10px;
+}
+
+.ph-dock-btn--mono.is-active {
+  color: var(--lg-amber);
+}
+
+.ph-dock-landmarks {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ph-dock-lm-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-text-sm);
+  font-weight: 500;
+  color: var(--ui-text-secondary);
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition:
+    background var(--ui-dur-release) var(--ui-ease-snappy),
+    color var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.ph-dock-lm-btn:hover {
+  color: var(--ui-text);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.ph-dock-lm-btn:active {
+  background: var(--lg-glass-bg-pressed);
+  color: var(--ui-text);
+  transform: scale(1.03);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+/* ==========================================================================
+   7. iOS 27 GlassModalSheet + GlassGroupedSection + GlassSwitch (z-index: 34)
+   ========================================================================== */
+.ph-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ui-z-sheet);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--ui-backdrop);
+  backdrop-filter: blur(8px) saturate(130%);
+  -webkit-backdrop-filter: blur(8px) saturate(130%);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--ui-dur-base) var(--ui-ease),
+    visibility var(--ui-dur-base);
+}
+
+.ph-sheet-backdrop.is-open {
+  pointer-events: auto;
+  opacity: 1;
+  visibility: visible;
+}
+
+.ph-sheet {
+  width: 100%;
+  max-width: 460px;
+  max-height: min(82dvh, calc(100dvh - 40px - var(--safe-top)));
+  display: flex;
+  flex-direction: column;
+  background-color: var(--lg-glass-bg-sheet);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur-heavy);
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  border-top: var(--ui-hairline) solid var(--lg-border-strong);
+  border-left: var(--ui-hairline) solid var(--lg-border);
+  border-right: var(--ui-hairline) solid var(--lg-border);
+  border-radius: var(--ui-radius-sheet) var(--ui-radius-sheet) 0 0;
+  box-shadow: var(--lg-shadow-sheet), var(--lg-rim-inset);
+  transform: translateY(100%);
+  transition: transform var(--ui-dur-sheet) var(--ui-ease);
+  overflow: hidden;
+}
+
+.ph-sheet-backdrop.is-open .ph-sheet {
+  transform: translateY(0);
+}
+
+.ph-sheet-handle-row {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 4px;
+  flex-shrink: 0;
+}
+
+.ph-sheet-handle {
+  width: 38px;
+  height: 4.5px;
+  border-radius: var(--ui-radius-pill);
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.ph-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 20px 14px;
+  border-bottom: var(--ui-hairline) solid var(--lg-border-subtle);
+  flex-shrink: 0;
+}
+
+.ph-sheet-title {
+  margin: 0;
+  font-family: var(--ui-font-serif);
+  font-size: var(--ui-text-lg);
+  font-weight: 600;
+  letter-spacing: var(--ui-tracking-tight);
+  color: var(--ui-text);
+  line-height: var(--ui-leading-tight);
+}
+
+/* Crystalline circular close glass button */
+.ph-circle-close {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-text-secondary);
+  background-color: var(--lg-solid-tile);
+  background-image: var(--lg-glass-sheen);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-rim-inset);
+  touch-action: manipulation;
+  transition:
+    background-color var(--ui-dur-release) var(--ui-ease-snappy),
+    color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.ph-circle-close::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.ph-circle-close:hover {
+  background-color: var(--lg-solid-tile-hover);
+  border-color: var(--lg-border-strong);
+  color: var(--ui-text);
+}
+
+.ph-circle-close:active,
+.ph-circle-close.is-pressed {
+  background-color: var(--lg-glass-bg-pressed);
+  transform: scale(1.06);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+.ph-circle-close[hidden] {
+  display: none;
+}
+
+.ph-sheet-body {
+  padding: 16px 18px calc(22px + var(--safe-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+/* Apple iOS 27 Inset-Grouped GlassGroupedSection */
+.ph-sheet-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ph-sheet-label {
+  padding-left: 12px;
+  font-size: var(--ui-text-2xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--ui-tracking-eyebrow);
+  color: var(--ui-text-muted);
+}
+
+.ph-group-card {
+  background: var(--lg-solid-card);
+  border-radius: 22px;
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 10px rgba(0, 0, 0, 0.16);
+  padding: 5px;
+}
+
+.ph-group-card--grid {
+  padding: 9px;
+}
+
+.ph-group-card--rows {
+  padding: 2px 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* iOS 27 Lifted-Lens Segmented Control */
+.ph-seg-control {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 17px;
+  background: var(--lg-solid-well);
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+}
+
+.ph-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 14px;
+  font-size: var(--ui-text-sm);
+  font-weight: 500;
+  color: var(--ui-text-secondary);
+  border: var(--ui-hairline) solid transparent;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition:
+    background var(--ui-dur-release) var(--ui-ease-snappy),
+    color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    box-shadow var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.ph-seg-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.ph-seg-btn:hover {
+  color: var(--ui-text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ph-seg-btn:active,
+.ph-seg-btn.is-pressed {
+  background: var(--lg-glass-bg-pressed);
+  transform: scale(1.03);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+.ph-seg-btn.is-active {
+  background: var(--lg-glass-lens);
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  color: var(--ui-text);
+  font-weight: 600;
+}
+
+.ph-seg-btn[data-ph-lens].is-active {
+  color: var(--lg-amber);
+}
+
+/* 2x2 Translucent Inset Landmark Tiles inside Ezarpenak */
+.ph-landmark-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ph-stone-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 13px;
+  border-radius: 16px;
+  background: var(--lg-solid-tile);
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  text-align: left;
+  touch-action: manipulation;
+  transition:
+    background var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    box-shadow var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.ph-stone-tile:hover {
+  background: var(--lg-solid-tile-hover);
+  border-color: var(--lg-border);
+}
+
+.ph-stone-tile:active,
+.ph-stone-tile.is-pressed {
+  transform: scale(1.02);
+  background: var(--lg-glass-bg-pressed);
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-rim-inset);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+.ph-stone-idx {
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-2xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lg-accent);
+  flex-shrink: 0;
+}
+
+.ph-stone-name {
+  font-size: var(--ui-text-base);
+  font-weight: 500;
+  color: var(--ui-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Grouped Footer Rows: Touch Switch + Controls Guide */
+.ph-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 0;
+  width: 100%;
+  text-align: left;
+}
+
+.ph-sheet-row + .ph-sheet-row {
+  border-top: var(--ui-hairline) solid var(--lg-border-subtle);
+}
+
+.ph-sheet-row-label {
+  font-size: var(--ui-text-base);
+  font-weight: 500;
+  color: var(--ui-text);
+}
+
+.ph-sheet-row-btn {
+  margin: 0 -10px;
+  padding: 6px 10px;
+  width: calc(100% + 20px);
+  border-radius: 14px;
+  touch-action: manipulation;
+  transition:
+    background var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.ph-sheet-row + .ph-sheet-row-btn {
+  border-top: var(--ui-hairline) solid var(--lg-border-subtle);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.ph-sheet-row-btn:hover {
+  background: var(--lg-solid-tile);
+}
+
+.ph-sheet-row-btn:active {
+  background: var(--lg-solid-tile-hover);
+}
+
+.ph-sheet-chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ui-text-muted);
+}
+
+.ph-sheet-chevron svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Liquid Glass Action Pill inside Sheet Row (e.g., Kanpaiak jo) */
+.ph-action-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ui-tap-min);
+  padding: 0 16px;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+  color: var(--ui-text);
+  background-color: var(--lg-solid-tile);
+  background-image: var(--lg-glass-lens);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  white-space: nowrap;
+  flex-shrink: 0;
+  touch-action: manipulation;
+  transition:
+    background-color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.ph-action-pill:hover {
+  background-color: var(--lg-solid-tile-hover);
+  border-color: var(--lg-border-strong);
+}
+
+.ph-action-pill:active,
+.ph-action-pill.is-pressed {
+  background-color: var(--lg-glass-bg-pressed);
+  border-color: var(--lg-border-strong);
+  transform: scale(1.03);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+/* Tresnak Grid (Argazki Modua & Su Artifizialak) */
+.ph-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ph-tool-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  min-height: 52px;
+  padding: 10px 13px;
+  border-radius: 16px;
+  background-color: var(--lg-solid-tile);
+  background-image: var(--lg-glass-sheen);
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  box-shadow: var(--lg-rim-inset);
+  text-align: left;
+  touch-action: manipulation;
+  transition:
+    background-color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    box-shadow var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.ph-tool-btn:hover:not(:disabled) {
+  background-color: var(--lg-solid-tile-hover);
+  border-color: var(--lg-border-strong);
+}
+
+.ph-tool-btn:active:not(:disabled),
+.ph-tool-btn.is-pressed:not(:disabled) {
+  transform: scale(1.02);
+  background-color: var(--lg-glass-bg-pressed);
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-rim-lens);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+.ph-tool-title {
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+  color: var(--ui-text);
+  line-height: var(--ui-leading-tight);
+}
+
+.ph-tool-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--ui-text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ui-text-muted);
+}
+
+.ph-tool-badge[hidden] {
+  display: none;
+}
+
+.ph-tool-btn.is-locked,
+.ph-tool-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.56;
+  background-image: none;
+}
+
+.ph-tool-btn--wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+}
+
+/* ==========================================================================
+   iOS 27 GlassSwitch (58px x 32px capsule + lifted refractive oval thumb)
+   Calibrated to sdegenaar/liquid_glass_widgets ios27_parity_dark.png
+   ========================================================================== */
+.ph-switch {
+  position: relative;
+  width: 58px;
+  height: 32px;
+  border-radius: var(--ui-radius-pill);
+  background: rgba(120, 120, 128, 0.36);
+  border: var(--ui-hairline) solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28);
+  flex-shrink: 0;
+  touch-action: manipulation;
+  transition:
+    background 220ms var(--ui-ease),
+    border-color 220ms var(--ui-ease),
+    box-shadow 220ms var(--ui-ease);
+}
+
+/* Generous invisible tap target around the switch */
+.ph-switch::after {
+  content: "";
+  position: absolute;
+  inset: -8px -6px;
+}
+
+.ph-switch-thumb {
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 34px;
+  height: 26px;
+  border-radius: var(--ui-radius-pill);
+  background-color: rgba(255, 255, 255, 0.48);
+  background-image: var(--lg-glass-lens);
+  backdrop-filter: var(--lg-blur-lens);
+  -webkit-backdrop-filter: var(--lg-blur-lens);
+  border: var(--ui-hairline) solid rgba(255, 255, 255, 0.65);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  transform: translate3d(0, -50%, 0);
+  will-change: transform, width;
+  transition:
+    transform 260ms var(--ui-ease-spring),
+    width 160ms var(--ui-ease-spring),
+    background-color 150ms var(--ui-ease),
+    box-shadow 150ms var(--ui-ease);
+}
+
+/* Subtle jelly stretch & crystal refraction on press/toggle */
+.ph-switch:active .ph-switch-thumb,
+.ph-switch.is-pressed .ph-switch-thumb {
+  width: 39px;
+  background-color: rgba(255, 255, 255, 0.3);
+  transform: translate3d(0, -50%, 0) scaleY(1.06);
+}
+
+.ph-switch.is-on {
+  background: var(--lg-green);
+  border-color: rgba(255, 255, 255, 0.26);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.14),
+    0 0 0 0.5px rgba(52, 199, 89, 0.36);
+}
+
+.ph-switch.is-on .ph-switch-thumb {
+  transform: translate3d(18px, -50%, 0);
+}
+
+.ph-switch.is-on:active .ph-switch-thumb,
+.ph-switch.is-on.is-pressed .ph-switch-thumb {
+  width: 39px;
+  background-color: rgba(255, 255, 255, 0.3);
+  transform: translate3d(13px, -50%, 0) scaleY(1.06);
+}
+
+/* Desktop/Tablet: float Ezarpenak centered with 28px continuous corners */
+@media (min-width: 769px) and (min-height: 501px) {
+  .ph-sheet-backdrop {
+    align-items: center;
+    padding: 20px;
+  }
+
+  .ph-sheet {
+    border-radius: 28px;
+    border: var(--ui-hairline) solid var(--lg-border-strong);
+    transform: translateY(14px) scale(0.97);
+  }
+
+  .ph-sheet-backdrop.is-open .ph-sheet {
+    transform: translateY(0) scale(1);
+  }
+
+  .ph-sheet-handle-row {
+    display: none;
+  }
+
+  .ph-sheet-header {
+    padding-top: 18px;
+  }
+}
+
+/* ==========================================================================
+   8. LIQUID GLASS WELCOME / CONTROLS GUIDE / ERROR MODAL (z-index: 50)
+   ========================================================================== */
+.ph-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ui-z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    calc(16px + var(--safe-top))
+    calc(16px + var(--safe-right))
+    calc(16px + var(--safe-bottom))
+    calc(16px + var(--safe-left));
+  background: var(--ui-backdrop-modal);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--ui-dur-base) var(--ui-ease),
+    visibility var(--ui-dur-base);
+}
+
+.ph-modal-backdrop.is-open {
+  pointer-events: auto;
+  opacity: 1;
+  visibility: visible;
+}
+
+.ph-modal {
+  position: relative;
+  width: 100%;
+  max-width: 472px;
+  max-height: calc(100dvh - 32px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 28px 26px 24px;
+  border-radius: 28px;
+  background-color: var(--lg-glass-bg-sheet);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur-heavy);
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  border: var(--ui-hairline) solid var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-sheet), var(--lg-rim-inset);
+  transform: translateY(14px) scale(0.975);
+  transition: transform var(--ui-dur-sheet) var(--ui-ease);
+}
+
+.ph-modal-backdrop.is-open .ph-modal {
+  transform: translateY(0) scale(1);
+}
+
+.ph-modal-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+}
+
+.ph-modal-eyebrow {
+  font-size: var(--ui-text-2xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--ui-tracking-eyebrow);
+  color: var(--ui-text-muted);
+  margin-bottom: 6px;
+}
+
+.ph-modal-title {
+  margin: 0;
+  padding-right: 36px;
+  font-family: var(--ui-font-serif);
+  font-size: var(--ui-text-xl);
+  font-weight: 650;
+  letter-spacing: var(--ui-tracking-tight);
+  line-height: var(--ui-leading-tight);
+  color: var(--ui-text);
+}
+
+.ph-modal-subtitle {
+  margin: 6px 0 0;
+  font-size: var(--ui-text-base);
+  color: var(--ui-text-secondary);
+}
+
+/* Crystalline Loading Bar */
+.ph-loader {
+  margin-top: 22px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--lg-solid-card);
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+}
+
+.ph-loader[hidden] {
+  display: none;
+}
+
+.ph-loader-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.ph-loader-label {
+  font-size: var(--ui-text-sm);
+  color: var(--ui-text);
+  font-weight: 500;
+}
+
+.ph-loader-pct {
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text-secondary);
+}
+
+.ph-loader-track {
+  width: 100%;
+  height: 4px;
+  border-radius: var(--ui-radius-pill);
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.ph-loader-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: var(--ui-radius-pill);
+  background: var(--lg-accent);
+  transition: width 180ms var(--ui-ease);
+}
+
+/* Error Card */
+.ph-error-card {
+  margin-top: 20px;
+  padding: 16px;
+  border-radius: 20px;
+  background: rgba(255, 69, 58, 0.14);
+  border: var(--ui-hairline) solid rgba(255, 69, 58, 0.42);
+  box-shadow: var(--lg-rim-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ph-error-card[hidden] {
+  display: none;
+}
+
+.ph-error-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ui-text);
+  font-weight: 600;
+  font-size: var(--ui-text-base);
+}
+
+.ph-error-head svg {
+  width: 18px;
+  height: 18px;
+  color: #ff453a;
+  flex-shrink: 0;
+}
+
+.ph-error-msg {
+  margin: 0;
+  font-size: var(--ui-text-sm);
+  color: var(--ui-text-secondary);
+  line-height: var(--ui-leading-normal);
+  word-break: break-word;
+}
+
+.ph-error-retry {
+  align-self: flex-start;
+  min-height: 38px;
+  padding: 0 18px;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+  background-color: var(--lg-accent);
+  background-image: var(--lg-glass-sheen);
+  border: var(--ui-hairline) solid rgba(255, 255, 255, 0.3);
+  box-shadow: var(--lg-rim-lens);
+  color: #ffffff;
+  transition:
+    background-color var(--ui-dur-fast) var(--ui-ease),
+    transform var(--ui-dur-fast) var(--ui-ease-spring);
+}
+
+.ph-error-retry:hover {
+  background-color: var(--lg-accent-hover);
+}
+
+.ph-error-retry:active {
+  transform: scale(1.03);
+}
+
+/* Controls Guide Grid */
+.ph-controls-grid {
+  margin-top: 20px;
+  padding: 10px;
+  border-radius: 22px;
+  background: var(--lg-solid-card);
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.ph-controls-grid[hidden] {
+  display: none;
+}
+
+.ph-control-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  background: var(--lg-solid-tile);
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+}
+
+.ph-control-desc {
+  font-size: var(--ui-text-sm);
+  color: var(--ui-text-secondary);
+  font-weight: 450;
+}
+
+.ph-key-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.ph-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 7px;
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-2xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text);
+  background: var(--lg-solid-well);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.ph-gesture-val {
+  font-size: var(--ui-text-xs);
+  font-weight: 600;
+  color: var(--ui-text);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Modal CTAs — Prominent iOS 27 Liquid Glass Pill Buttons */
+.ph-modal-actions {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ph-modal-actions[hidden] {
+  display: none;
+}
+
+.ph-btn-primary {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 22px;
+  border-radius: var(--ui-radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: var(--ui-text-md);
+  font-weight: 600;
+  letter-spacing: var(--ui-tracking-normal);
+  color: #ffffff;
+  background-color: var(--lg-accent);
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.08) 48%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  border: var(--ui-hairline) solid rgba(255, 255, 255, 0.34);
+  box-shadow:
+    0 8px 24px rgba(10, 132, 255, 0.34),
+    var(--lg-rim-lens);
+  touch-action: manipulation;
+  transition:
+    background-color var(--ui-dur-release) var(--ui-ease-snappy),
+    box-shadow var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy),
+    opacity var(--ui-dur-fast) var(--ui-ease);
+}
+
+.ph-btn-primary:hover:not(:disabled) {
+  background-color: var(--lg-accent-hover);
+  box-shadow:
+    0 10px 28px rgba(10, 132, 255, 0.42),
+    var(--lg-rim-lens);
+}
+
+.ph-btn-primary:active:not(:disabled) {
+  transform: scale(1.02);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+.ph-btn-primary:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+}
+
+.ph-btn-secondary {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: var(--ui-radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--ui-text-sm);
+  font-weight: 500;
+  color: var(--ui-text-secondary);
+  background-color: var(--lg-solid-tile);
+  background-image: var(--lg-glass-sheen);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-rim-inset);
+  touch-action: manipulation;
+  transition:
+    background-color var(--ui-dur-release) var(--ui-ease-snappy),
+    color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.ph-btn-secondary:hover:not(:disabled) {
+  background-color: var(--lg-solid-tile-hover);
+  color: var(--ui-text);
+  border-color: var(--lg-border-strong);
+}
+
+.ph-btn-secondary:active:not(:disabled) {
+  background-color: var(--lg-glass-bg-pressed);
+  transform: scale(1.02);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+.ph-btn-secondary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ph-btn-secondary[hidden] {
+  display: none;
+}
+
+.ph-modal-tip {
+  margin: 14px 0 0;
+  text-align: center;
+  font-size: var(--ui-text-xs);
+  color: var(--ui-text-muted);
+}
+
+.ph-modal-tip[hidden] {
+  display: none;
+}
+
+/* ==========================================================================
+   9. RESPONSIVE ADAPTATIONS — MOBILE PORTRAIT (<= 768px) & LANDSCAPE
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .ph-hint-pill {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Completely free bottom of mobile screen for thumb controls */
+  .ph-dock {
+    display: none;
+  }
+
+  .ph-brand-sep,
+  .ph-brand-place {
+    display: none;
+  }
+
+  .ph-brand-pill {
+    padding: 0 14px;
+  }
+
+  .ph-top-actions {
+    gap: 6px;
+  }
+
+  .ph-top-btn {
+    padding: 0 12px;
+  }
+
+  .ph-top-btn--settings .ph-top-btn-label {
+    display: none;
+  }
+
+  .ph-top-btn--settings {
+    width: 40px;
+    padding: 0;
+  }
+
+  /* Move toast to top-center below top bar & centered time pill so it never collides */
+  .ph-toast {
+    top: calc(var(--ui-edge-top) + 48px);
+    bottom: auto;
+    transform: translateX(-50%) translateY(-6px);
+  }
+
+  .ph-toast.is-visible {
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* Compact mobile minimap popover (140x140) */
+  .ph-minimap-card {
+    top: calc(var(--ui-edge-top) + 48px);
+    right: var(--ui-edge-right);
+    padding: 6px;
+  }
+
+  .ph-minimap-wrap,
+  .ph-minimap-canvas {
+    width: 140px;
+    height: 140px;
+  }
+
+  .ph-minimap-caption-text {
+    max-width: 136px;
+  }
+
+  .ph-seg-btn {
+    min-height: var(--ui-tap-min);
+  }
+
+  .ph-seg-control--weather .ph-seg-btn,
+  .ph-seg-control--view .ph-seg-btn {
+    padding: 0 6px;
+    font-size: 12.5px;
+  }
+
+  .ph-modal {
+    padding: 24px 20px 20px;
+  }
+
+  .ph-controls-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Narrow portrait phones: drop centered time pill cleanly under top bar */
+@media (max-width: 600px) {
+  .ph-time-pill {
+    top: calc(var(--ui-edge-top) + 48px);
+  }
+
+  .ph-time-pill.is-dimmed {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .ph-toast {
+    top: calc(var(--ui-edge-top) + 96px);
+  }
+}
+
+/* Ultra-narrow phones: keep Mapa as crisp circular Liquid Glass icon pill */
+@media (max-width: 359px) {
+  .ph-top-btn--map .ph-top-btn-label {
+    display: none;
+  }
+
+  .ph-top-btn--map {
+    width: 40px;
+    padding: 0;
+  }
+}
+
+/* Landscape mobile (e.g., 844x390): compact bar, hide desktop dock, 112px minimap */
+@media (max-height: 500px) and (pointer: coarse) {
+  .ph-dock {
+    display: none;
+  }
+
+  .ph-brand-sep,
+  .ph-brand-place {
+    display: none;
+  }
+
+  .ph-topbar {
+    top: calc(6px + var(--safe-top));
+  }
+
+  .ph-time-pill {
+    top: calc(6px + var(--safe-top));
+    height: 36px;
+  }
+
+  .plaza-hud .ph-time-opt {
+    width: 30px;
+    height: 28px;
+  }
+
+  .ph-brand-pill,
+  .ph-lens-pill,
+  .ph-top-btn {
+    height: 36px;
+  }
+
+  .ph-top-btn--settings,
+  .ph-top-btn--mute {
+    width: 36px;
+  }
+
+  .ph-top-btn--settings::after,
+  .ph-top-btn--mute::after {
+    inset: -4px;
+  }
+
+  .ph-lens-opt {
+    width: 30px;
+    height: 28px;
+  }
+
+  .ph-toast {
+    top: calc(48px + var(--safe-top));
+    bottom: auto;
+    transform: translateX(-50%) translateY(-6px);
+  }
+
+  .ph-toast.is-visible {
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .ph-minimap-card {
+    top: calc(48px + var(--safe-top));
+    right: var(--ui-edge-right);
+    padding: 5px;
+  }
+
+  .ph-minimap-wrap,
+  .ph-minimap-canvas {
+    width: 112px;
+    height: 112px;
+  }
+
+  .ph-minimap-caption-text {
+    max-width: 108px;
+  }
+
+  .ph-sheet {
+    max-width: 560px;
+    max-height: calc(100dvh - 14px - var(--safe-top) - var(--safe-bottom));
+  }
+
+  .ph-sheet-body {
+    padding: 12px 16px calc(14px + var(--safe-bottom));
+    gap: 11px;
+  }
+
+  .ph-modal {
+    max-width: 540px;
+    padding: 18px 20px 16px;
+  }
+
+  .ph-controls-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plaza-hud *,
+  .plaza-hud *::before,
+  .plaza-hud *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

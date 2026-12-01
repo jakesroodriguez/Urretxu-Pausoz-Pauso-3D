@@ -1,0 +1,168 @@
+/* ==========================================================================
+   Minimal World UI — Pure Swiss Typography (Zero Liquid Glass / Zero Blur)
+   ========================================================================== */
+
+.mw-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 32;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.45s;
+}
+
+.mw-ui.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.mw-back {
+  position: fixed;
+  top: max(22px, calc(14px + var(--safe-top, 0px)));
+  left: max(24px, calc(16px + var(--safe-left, 0px)));
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid rgba(244, 240, 231, 0.42);
+  background: rgba(29, 27, 24, 0.54);
+  color: #f4f0e7;
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mw-back:hover {
+  background: #f4f0e7;
+  border-color: #f4f0e7;
+  color: #1d1b18;
+}
+
+.mw-back__arrow {
+  display: inline-block;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mw-back:hover .mw-back__arrow {
+  transform: translateX(-3px);
+}
+
+/* Contextual Swiss bench seat prompt (F · ESERI / ALTXATU) */
+.mw-sit-btn {
+  position: fixed;
+  left: 50%;
+  bottom: max(70px, calc(62px + var(--safe-bottom, 0px)));
+  transform: translateX(-50%) translateY(8px);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 15px;
+  border: 1px solid rgba(244, 240, 231, 0.62);
+  background: rgba(29, 27, 24, 0.72);
+  color: #f4f0e7;
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    opacity 0.26s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.2s ease,
+    color 0.2s ease,
+    visibility 0.26s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mw-sit-btn.is-mobile {
+  bottom: max(126px, calc(116px + var(--safe-bottom, 0px)));
+  min-height: 40px;
+  padding: 10px 20px;
+  font-size: 11px;
+}
+
+.mw-sit-btn.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+.mw-sit-btn:hover,
+.mw-sit-btn:active {
+  background: #f4f0e7;
+  border-color: #f4f0e7;
+  color: #1d1b18;
+}
+
+.mw-sit-btn.is-sitting {
+  border-color: rgba(224, 152, 92, 0.72);
+}
+
+.mw-sit-btn__key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid rgba(244, 240, 231, 0.52);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.mw-sit-btn:hover .mw-sit-btn__key {
+  border-color: rgba(29, 27, 24, 0.45);
+}
+
+.mw-hint {
+  position: fixed;
+  left: 50%;
+  bottom: max(24px, calc(18px + var(--safe-bottom, 0px)));
+  transform: translateX(-50%) translateY(6px);
+  pointer-events: none;
+  padding: 7px 14px;
+  border-bottom: 1px solid rgba(244, 240, 231, 0.36);
+  background: rgba(29, 27, 24, 0.56);
+  color: rgba(244, 240, 231, 0.78);
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.5s ease, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mw-hint.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.mw-hint span {
+  color: #f4f0e7;
+  font-weight: 500;
+}
+
+.mw-hint i {
+  font-style: normal;
+  margin: 0 8px;
+  opacity: 0.45;
+}

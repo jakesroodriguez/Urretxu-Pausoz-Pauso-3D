@@ -1,0 +1,806 @@
+/* ==========================================================================
+   Iparragirre Plaza 3D — Apple iOS 26/27 Liquid Glass Camera / Photo Mode
+   Uses shared --lg-* and --ui-* optical tokens from ../ui/tokens.css
+   ========================================================================== */
+
+.pm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: var(--ui-font-sans);
+  color: var(--ui-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--ui-dur-base) var(--ui-ease),
+    visibility var(--ui-dur-base);
+}
+
+.pm-overlay.is-open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.pm-overlay *,
+.pm-overlay *::before,
+.pm-overlay *::after {
+  box-sizing: border-box;
+}
+
+.pm-overlay button {
+  font-family: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pm-overlay button:focus-visible {
+  box-shadow: var(--ui-focus-ring);
+}
+
+/* ==========================================================================
+   1. LIVE VIEWFINDER FILTER PREVIEW & RULE-OF-THIRDS GRID
+   ========================================================================== */
+.pm-viewfinder-stage {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.pm-filter-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition:
+    backdrop-filter var(--ui-dur-base) var(--ui-ease),
+    -webkit-backdrop-filter var(--ui-dur-base) var(--ui-ease),
+    box-shadow var(--ui-dur-base) var(--ui-ease);
+}
+
+.pm-filter-layer[data-filter="original"] {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.pm-filter-layer[data-filter="postcard"] {
+  backdrop-filter: sepia(0.28) saturate(1.14) contrast(1.04) brightness(1.02);
+  -webkit-backdrop-filter: sepia(0.28) saturate(1.14) contrast(1.04) brightness(1.02);
+  box-shadow: inset 0 0 90px rgba(46, 26, 10, 0.28);
+}
+
+.pm-filter-layer[data-filter="bw"] {
+  backdrop-filter: grayscale(1) contrast(1.14) brightness(1.02);
+  -webkit-backdrop-filter: grayscale(1) contrast(1.14) brightness(1.02);
+}
+
+.pm-filter-layer[data-filter="vivid"] {
+  backdrop-filter: saturate(1.52) contrast(1.14) brightness(1.04);
+  -webkit-backdrop-filter: saturate(1.52) contrast(1.14) brightness(1.04);
+}
+
+/* Subtle dark edge vignette framing like iOS Camera viewport */
+.pm-frame-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(8, 10, 14, 0.34) 0%, rgba(8, 10, 14, 0) 18%),
+    linear-gradient(0deg, rgba(8, 10, 14, 0.44) 0%, rgba(8, 10, 14, 0) 24%);
+}
+
+/* Viewfinder framing box & corner reticles */
+.pm-reticle-frame {
+  position: absolute;
+  top: calc(var(--ui-edge-top) + 56px);
+  bottom: calc(var(--ui-edge-bottom) + 148px);
+  left: max(18px, var(--ui-edge-left));
+  right: max(18px, var(--ui-edge-right));
+  pointer-events: none;
+  border-radius: var(--ui-radius-md);
+}
+
+.pm-corner {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-color: rgba(255, 255, 255, 0.72);
+  border-style: solid;
+  border-width: 0;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
+}
+
+.pm-corner--tl {
+  top: 0;
+  left: 0;
+  border-top-width: 2px;
+  border-left-width: 2px;
+  border-top-left-radius: 10px;
+}
+
+.pm-corner--tr {
+  top: 0;
+  right: 0;
+  border-top-width: 2px;
+  border-right-width: 2px;
+  border-top-right-radius: 10px;
+}
+
+.pm-corner--bl {
+  bottom: 0;
+  left: 0;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
+  border-bottom-left-radius: 10px;
+}
+
+.pm-corner--br {
+  bottom: 0;
+  right: 0;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
+  border-bottom-right-radius: 10px;
+}
+
+/* 3x3 Rule-of-Thirds Grid (Sareta) */
+.pm-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--ui-dur-fast) var(--ui-ease);
+}
+
+.pm-grid.is-visible {
+  opacity: 1;
+}
+
+.pm-grid-line {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.32);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.35);
+}
+
+.pm-grid-line--v1 {
+  top: 0;
+  bottom: 0;
+  left: 33.3333%;
+  width: var(--ui-hairline);
+}
+
+.pm-grid-line--v2 {
+  top: 0;
+  bottom: 0;
+  left: 66.6667%;
+  width: var(--ui-hairline);
+}
+
+.pm-grid-line--h1 {
+  left: 0;
+  right: 0;
+  top: 33.3333%;
+  height: var(--ui-hairline);
+}
+
+.pm-grid-line--h2 {
+  left: 0;
+  right: 0;
+  top: 66.6667%;
+  height: var(--ui-hairline);
+}
+
+/* Optical Shutter Flash */
+.pm-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  background: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pm-flash.is-flashing {
+  animation: pm-shutter-flash 260ms var(--ui-ease-out) forwards;
+}
+
+@keyframes pm-shutter-flash {
+  0% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ==========================================================================
+   2. LIQUID GLASS TOP BAR (Itxi, Sareta, 0.5x / 1x)
+   ========================================================================== */
+.pm-topbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  padding: var(--ui-edge-top) var(--ui-edge-right) 0 var(--ui-edge-left);
+  pointer-events: none;
+  transform: translateY(-8px);
+  transition: transform var(--ui-dur-base) var(--ui-ease);
+}
+
+.pm-overlay.is-open .pm-topbar {
+  transform: translateY(0);
+}
+
+.pm-topbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  pointer-events: auto;
+}
+
+.pm-glass-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border-radius: var(--ui-radius-pill);
+  background-color: var(--lg-glass-bg);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  font-size: var(--ui-text-sm);
+  font-weight: 550;
+  letter-spacing: var(--ui-tracking-normal);
+  color: var(--ui-text);
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition:
+    background-color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    box-shadow var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.pm-glass-pill svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--ui-text-secondary);
+  transition: color var(--ui-dur-fast) var(--ui-ease);
+}
+
+.pm-glass-pill:hover {
+  background-color: var(--lg-glass-bg-hover);
+  border-color: var(--lg-border-strong);
+}
+
+.pm-glass-pill:hover svg {
+  color: var(--ui-text);
+}
+
+.pm-glass-pill:active {
+  background-color: var(--lg-glass-bg-pressed);
+  transform: scale(1.03);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+.pm-glass-pill.is-active {
+  background-color: var(--lg-glass-bg-strong);
+  background-image: var(--lg-glass-lens);
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  color: var(--lg-amber);
+}
+
+.pm-glass-pill.is-active svg {
+  color: var(--lg-amber);
+}
+
+/* iOS Camera 0.5x / 1x Lens Capsule */
+.pm-lens-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 4px;
+  gap: 2px;
+  border-radius: var(--ui-radius-pill);
+  background-color: var(--lg-glass-bg);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  touch-action: manipulation;
+  transition:
+    background-color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.pm-lens-pill:hover {
+  background-color: var(--lg-glass-bg-hover);
+  border-color: var(--lg-border-strong);
+}
+
+.pm-lens-pill:active {
+  background-color: var(--lg-glass-bg-pressed);
+  transform: scale(1.03);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+.pm-lens-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 34px;
+  border-radius: var(--ui-radius-pill);
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--ui-text-secondary);
+  border: var(--ui-hairline) solid transparent;
+  transition:
+    background var(--ui-dur-base) var(--ui-ease),
+    color var(--ui-dur-fast) var(--ui-ease),
+    border-color var(--ui-dur-fast) var(--ui-ease),
+    box-shadow var(--ui-dur-base) var(--ui-ease);
+}
+
+.pm-lens-chip.is-active {
+  background: var(--lg-glass-lens);
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  color: var(--lg-amber);
+  font-weight: 650;
+}
+
+/* ==========================================================================
+   3. LIQUID GLASS BOTTOM DECK (4 Filter Pills + Central Shutter Button)
+   ========================================================================== */
+.pm-bottom-dock {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 0 var(--ui-edge-right) calc(var(--ui-edge-bottom) + 4px) var(--ui-edge-left);
+  pointer-events: none;
+  transform: translateY(10px);
+  transition: transform var(--ui-dur-base) var(--ui-ease);
+}
+
+.pm-overlay.is-open .pm-bottom-dock {
+  transform: translateY(0);
+}
+
+.pm-filters-scroll {
+  pointer-events: auto;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  border-radius: var(--ui-radius-pill);
+}
+
+.pm-filters-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.pm-filters-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--ui-radius-pill);
+  background-color: var(--lg-glass-bg-strong);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+}
+
+.pm-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-text-xs);
+  font-weight: 550;
+  letter-spacing: var(--ui-tracking-normal);
+  color: var(--ui-text-secondary);
+  border: var(--ui-hairline) solid transparent;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition:
+    background var(--ui-dur-release) var(--ui-ease-snappy),
+    color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    box-shadow var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.pm-filter-pill:hover {
+  color: var(--ui-text);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pm-filter-pill:active {
+  background: var(--lg-glass-bg-pressed);
+  transform: scale(1.03);
+  transition-duration: var(--ui-dur-fast);
+  transition-timing-function: var(--ui-ease-spring);
+}
+
+.pm-filter-pill.is-active {
+  background: var(--lg-glass-lens);
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  color: var(--lg-amber);
+  font-weight: 650;
+}
+
+/* Central iOS Camera Shutter Button */
+.pm-shutter-wrap {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pm-shutter-btn {
+  position: relative;
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  padding: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(255, 255, 255, 0.14);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur-lens);
+  -webkit-backdrop-filter: var(--lg-blur-lens);
+  border: 3px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.42),
+    inset 0 1px 1px rgba(255, 255, 255, 0.48);
+  touch-action: manipulation;
+  transition:
+    transform var(--ui-dur-fast) var(--ui-ease-spring),
+    border-color var(--ui-dur-fast) var(--ui-ease),
+    opacity var(--ui-dur-fast) var(--ui-ease);
+}
+
+.pm-shutter-core {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  transition:
+    transform var(--ui-dur-release) var(--ui-ease-snappy),
+    background-color var(--ui-dur-fast) var(--ui-ease);
+}
+
+.pm-shutter-btn:hover:not(:disabled) {
+  transform: scale(1.04);
+}
+
+.pm-shutter-btn:active:not(:disabled) .pm-shutter-core,
+.pm-shutter-btn.is-capturing .pm-shutter-core {
+  transform: scale(0.84);
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.pm-shutter-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+/* Error / status inline pill above bottom controls */
+.pm-status-pill {
+  pointer-events: none;
+  padding: 7px 14px;
+  border-radius: var(--ui-radius-pill);
+  background-color: var(--lg-glass-bg-strong);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  font-size: var(--ui-text-xs);
+  font-weight: 500;
+  color: var(--ui-text);
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity var(--ui-dur-fast) var(--ui-ease),
+    transform var(--ui-dur-fast) var(--ui-ease);
+}
+
+.pm-status-pill.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ==========================================================================
+   4. POST-CAPTURE PREVIEW CARD (Gorde (PNG) / Partekatu / Berriro atera)
+   ========================================================================== */
+.pm-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(18px + var(--safe-top)) calc(16px + var(--safe-right)) calc(18px + var(--safe-bottom)) calc(16px + var(--safe-left));
+  background: var(--ui-backdrop-modal);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--ui-dur-base) var(--ui-ease),
+    visibility var(--ui-dur-base);
+}
+
+.pm-preview-backdrop.is-visible {
+  pointer-events: auto;
+  opacity: 1;
+  visibility: visible;
+}
+
+.pm-preview-card {
+  width: 100%;
+  max-width: 520px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--ui-radius-lg);
+  background-color: var(--lg-glass-bg-sheet);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur-heavy);
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  border: var(--ui-hairline) solid var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-sheet), var(--lg-rim-inset);
+  transform: translateY(14px) scale(0.96);
+  transition: transform var(--ui-dur-sheet) var(--ui-ease-spring);
+  overflow: hidden;
+}
+
+.pm-preview-backdrop.is-visible .pm-preview-card {
+  transform: translateY(0) scale(1);
+}
+
+.pm-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}
+
+.pm-preview-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pm-preview-title {
+  margin: 0;
+  font-family: var(--ui-font-serif);
+  font-size: var(--ui-text-md);
+  font-weight: 620;
+  letter-spacing: var(--ui-tracking-tight);
+  color: var(--ui-text);
+  line-height: var(--ui-leading-tight);
+}
+
+.pm-preview-subtitle {
+  font-size: var(--ui-text-xs);
+  color: var(--ui-text-secondary);
+}
+
+.pm-preview-frame {
+  position: relative;
+  width: 100%;
+  max-height: min(52dvh, 420px);
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--ui-radius-md);
+  background: var(--lg-solid-well);
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  overflow: hidden;
+}
+
+.pm-preview-img {
+  display: block;
+  max-width: 100%;
+  max-height: min(52dvh, 420px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.pm-preview-feedback {
+  min-height: 18px;
+  font-size: var(--ui-text-xs);
+  font-weight: 500;
+  color: var(--lg-amber);
+  text-align: center;
+  opacity: 0;
+  transition: opacity var(--ui-dur-fast) var(--ui-ease);
+}
+
+.pm-preview-feedback.is-visible {
+  opacity: 1;
+}
+
+.pm-preview-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pm-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+  letter-spacing: var(--ui-tracking-normal);
+  touch-action: manipulation;
+  transition:
+    background-color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-release) var(--ui-ease-snappy),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.pm-action-btn svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.pm-action-btn--primary {
+  background-color: var(--lg-accent);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 100%);
+  border: var(--ui-hairline) solid rgba(255, 255, 255, 0.36);
+  box-shadow:
+    0 6px 18px rgba(10, 132, 255, 0.34),
+    inset 0 1px 0.75px rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+}
+
+.pm-action-btn--primary:hover {
+  background-color: var(--lg-accent-hover);
+}
+
+.pm-action-btn--primary:active {
+  transform: scale(0.98);
+}
+
+.pm-action-btn--glass {
+  background-color: var(--lg-solid-tile);
+  background-image: var(--lg-glass-sheen);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-rim-inset);
+  color: var(--ui-text);
+}
+
+.pm-action-btn--glass:hover {
+  background-color: var(--lg-solid-tile-hover);
+  border-color: var(--lg-border-strong);
+}
+
+.pm-action-btn--glass:active {
+  background-color: var(--lg-glass-bg-pressed);
+  transform: scale(0.98);
+}
+
+.pm-action-btn--retake {
+  grid-column: 1 / -1;
+}
+
+/* ==========================================================================
+   5. RESPONSIVE & ACCESSIBILITY
+   ========================================================================== */
+@media (max-width: 520px) {
+  .pm-reticle-frame {
+    top: calc(var(--ui-edge-top) + 52px);
+    bottom: calc(var(--ui-edge-bottom) + 144px);
+    left: max(12px, var(--ui-edge-left));
+    right: max(12px, var(--ui-edge-right));
+  }
+
+  .pm-filter-pill {
+    padding: 0 11px;
+  }
+
+  .pm-shutter-btn {
+    width: 68px;
+    height: 68px;
+  }
+
+  .pm-preview-card {
+    padding: 14px;
+    gap: 11px;
+  }
+
+  .pm-preview-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .pm-action-btn--retake {
+    grid-column: auto;
+  }
+}
+
+@media (max-height: 500px) and (pointer: coarse) {
+  .pm-reticle-frame {
+    top: calc(var(--ui-edge-top) + 46px);
+    bottom: calc(var(--ui-edge-bottom) + 114px);
+  }
+
+  .pm-bottom-dock {
+    gap: 8px;
+  }
+
+  .pm-shutter-btn {
+    width: 58px;
+    height: 58px;
+    padding: 4px;
+  }
+
+  .pm-preview-frame,
+  .pm-preview-img {
+    max-height: 44dvh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pm-overlay *,
+  .pm-overlay *::before,
+  .pm-overlay *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,186 @@
+{
+  "sceneId": "pagoeta-plaza",
+  "name": "Pagoeta Plaza",
+  "coordinateSystem": "threejs-y-up",
+  "bounds": {
+    "min": [
+      -35.0,
+      -0.5,
+      -27.0
+    ],
+    "max": [
+      35.0,
+      28.0,
+      16.0
+    ]
+  },
+  "walkableBounds": {
+    "minX": -32.2,
+    "maxX": 25.5,
+    "minZ": -11.5,
+    "maxZ": 14.6,
+    "groundY": 0.0
+  },
+  "spawn": {
+    "position": [
+      -2.0,
+      1.7,
+      9.8
+    ],
+    "lookAt": [
+      1.5,
+      5.5,
+      -4.0
+    ]
+  },
+  "landmarks": [
+    {
+      "id": "centro",
+      "name": "Explanada Pagoeta",
+      "key": "1",
+      "position": [
+        -2.0,
+        1.7,
+        9.8
+      ],
+      "lookAt": [
+        1.5,
+        5.5,
+        -4.0
+      ],
+      "mapPos": [
+        -2.0,
+        9.8
+      ],
+      "color": "#d6a622"
+    },
+    {
+      "id": "iglesia",
+      "name": "Pagoeta Gunea",
+      "key": "2",
+      "position": [
+        0.0,
+        1.7,
+        5.2
+      ],
+      "lookAt": [
+        0.0,
+        9.0,
+        -4.0
+      ],
+      "mapPos": [
+        0.0,
+        -4.0
+      ],
+      "color": "#c55c3b"
+    },
+    {
+      "id": "aspace",
+      "name": "ASPACE & Murala",
+      "key": "3",
+      "position": [
+        13.0,
+        1.7,
+        3.8
+      ],
+      "lookAt": [
+        19.5,
+        4.2,
+        -6.5
+      ],
+      "mapPos": [
+        18.0,
+        -8.5
+      ],
+      "color": "#de4e3d"
+    },
+    {
+      "id": "ikastola",
+      "name": "Urretxu-Zumarraga Ikastola",
+      "key": "4",
+      "position": [
+        -15.2,
+        1.7,
+        -1.5
+      ],
+      "lookAt": [
+        -15.2,
+        5.5,
+        -11.5
+      ],
+      "mapPos": [
+        -15.2,
+        -11.5
+      ],
+      "color": "#c23b75"
+    }
+  ],
+  "lanternPositions": [
+    [
+      -14.5,
+      4.05,
+      14.7
+    ],
+    [
+      -3.8,
+      4.05,
+      14.7
+    ],
+    [
+      3.8,
+      4.05,
+      14.7
+    ],
+    [
+      15.2,
+      4.05,
+      14.7
+    ],
+    [
+      -26.15,
+      4.2,
+      -8.8
+    ]
+  ],
+  "benches": [
+    {
+      "id": "Banco_Pagoeta_1",
+      "position": [
+        -10.5,
+        0.44,
+        14.55
+      ],
+      "facing": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "id": "Banco_Pagoeta_2",
+      "position": [
+        10.5,
+        0.44,
+        14.55
+      ],
+      "facing": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "id": "Banco_Pagoeta_3",
+      "position": [
+        21.8,
+        0.44,
+        8.2
+      ],
+      "facing": [
+        -0.96,
+        0,
+        -0.28
+      ]
+    }
+  ]
+}

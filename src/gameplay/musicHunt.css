@@ -1,0 +1,437 @@
+/* ==========================================================================
+   Plaza Iparragirre 3D — Urrezko Doinuen Bilaketa (Music Hunt)
+   Apple iOS 26/27 Liquid Glass UI using shared tokens from ../ui/tokens.css
+   ========================================================================== */
+
+.mh-root {
+  position: fixed;
+  inset: 0;
+  z-index: auto;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: var(--ui-font-sans);
+  color: var(--ui-text);
+  line-height: var(--ui-leading-normal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.mh-root.is-hidden {
+  display: none;
+}
+
+.mh-root *,
+.mh-root *::before,
+.mh-root *::after {
+  box-sizing: border-box;
+}
+
+.mh-root button {
+  font-family: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mh-root button:focus-visible {
+  box-shadow: var(--ui-focus-ring);
+}
+
+/* ==========================================================================
+   1. COMPACT LIQUID GLASS PROGRESS PILL (🎵 X/5)
+   ========================================================================== */
+.mh-pill {
+  position: fixed;
+  top: calc(var(--ui-edge-top) + 48px);
+  left: var(--ui-edge-left);
+  z-index: var(--ui-z-hud);
+  pointer-events: auto;
+  touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: var(--ui-radius-pill);
+  background-color: var(--lg-glass-bg);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  transition:
+    background-color var(--ui-dur-release) var(--ui-ease-snappy),
+    border-color var(--ui-dur-fast) var(--ui-ease),
+    box-shadow var(--ui-dur-fast) var(--ui-ease),
+    transform var(--ui-dur-fast) var(--ui-ease-spring);
+}
+
+.mh-pill:hover {
+  background-color: var(--lg-glass-bg-hover);
+  border-color: var(--lg-border-strong);
+}
+
+.mh-pill:active,
+.mh-pill.is-pressed {
+  background-color: var(--lg-glass-bg-pressed);
+  border-color: var(--lg-border-strong);
+  transform: scale(1.04);
+  transition-duration: var(--ui-dur-fast);
+}
+
+.mh-pill.is-open {
+  background-color: var(--lg-glass-bg-strong);
+  background-image: var(--lg-glass-lens);
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+}
+
+.mh-pill.is-complete {
+  border-color: rgba(255, 214, 10, 0.62);
+  box-shadow:
+    0 8px 24px rgba(255, 214, 10, 0.2),
+    var(--lg-rim-lens);
+}
+
+.mh-pill.is-bump {
+  animation: mh-pill-bump 420ms var(--ui-ease-spring);
+}
+
+@keyframes mh-pill-bump {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.mh-pill-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  line-height: var(--ui-leading-none);
+}
+
+.mh-pill-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 2px;
+}
+
+.mh-pill-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.24);
+  transition:
+    background-color var(--ui-dur-fast) var(--ui-ease),
+    transform var(--ui-dur-fast) var(--ui-ease-spring),
+    box-shadow var(--ui-dur-fast) var(--ui-ease);
+}
+
+.mh-pill-dot.is-found {
+  background: var(--lg-amber);
+  box-shadow: 0 0 6px rgba(255, 214, 10, 0.72);
+  transform: scale(1.15);
+}
+
+@media (pointer: coarse) {
+  .mh-pill::after {
+    content: "";
+    position: absolute;
+    inset: -4px -2px;
+  }
+}
+
+/* ==========================================================================
+   2. COLLAPSIBLE LIQUID GLASS CHECKLIST POPOVER
+   ========================================================================== */
+.mh-popover {
+  position: fixed;
+  top: calc(var(--ui-edge-top) + 92px);
+  left: var(--ui-edge-left);
+  z-index: var(--ui-z-minimap);
+  width: min(276px, calc(100vw - var(--ui-edge-left) - var(--ui-edge-right)));
+  padding: 12px;
+  border-radius: var(--ui-radius-md);
+  background-color: var(--lg-glass-bg-strong);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur-heavy);
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-shadow-sheet), var(--lg-rim-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform-origin: top left;
+  transform: translateY(-6px) scale(0.95);
+  transition:
+    opacity var(--ui-dur-base) var(--ui-ease),
+    transform var(--ui-dur-base) var(--ui-ease),
+    visibility var(--ui-dur-base);
+}
+
+.mh-popover.is-open {
+  pointer-events: auto;
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+}
+
+.mh-pop-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mh-pop-title {
+  margin: 0;
+  font-family: var(--ui-font-serif);
+  font-size: var(--ui-text-base);
+  font-weight: 600;
+  letter-spacing: var(--ui-tracking-tight);
+  color: var(--ui-text);
+  line-height: var(--ui-leading-tight);
+}
+
+.mh-pop-badge {
+  font-size: var(--ui-text-2xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: var(--ui-radius-pill);
+  color: var(--lg-amber);
+  background: rgba(255, 214, 10, 0.14);
+  border: var(--ui-hairline) solid rgba(255, 214, 10, 0.34);
+  white-space: nowrap;
+}
+
+.mh-pop-badge.is-complete {
+  color: var(--lg-green);
+  background: rgba(52, 199, 89, 0.16);
+  border-color: rgba(52, 199, 89, 0.4);
+}
+
+.mh-pop-sub {
+  margin: 0;
+  font-size: var(--ui-text-xs);
+  color: var(--ui-text-secondary);
+  line-height: 1.38;
+}
+
+.mh-spot-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--lg-solid-well);
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mh-spot-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--ui-radius-xs);
+  font-size: var(--ui-text-xs);
+  color: var(--ui-text-secondary);
+  transition:
+    background-color var(--ui-dur-fast) var(--ui-ease),
+    color var(--ui-dur-fast) var(--ui-ease);
+}
+
+.mh-spot-item.is-found {
+  color: var(--ui-text);
+  background: rgba(255, 214, 10, 0.08);
+}
+
+.mh-spot-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ui-text-muted);
+  background: rgba(255, 255, 255, 0.07);
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+}
+
+.mh-spot-item.is-found .mh-spot-check {
+  color: #111216;
+  background: var(--lg-amber);
+  border-color: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 0 8px rgba(255, 214, 10, 0.45);
+}
+
+.mh-spot-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mh-pop-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mh-pop-btn {
+  flex: 1 1 auto;
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-text-xs);
+  font-weight: 600;
+  color: var(--ui-text);
+  background: var(--lg-solid-tile);
+  background-image: var(--lg-glass-sheen);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-rim-inset);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition:
+    background-color var(--ui-dur-fast) var(--ui-ease),
+    border-color var(--ui-dur-fast) var(--ui-ease),
+    transform var(--ui-dur-release) var(--ui-ease-snappy);
+}
+
+.mh-pop-btn:hover {
+  background-color: var(--lg-solid-tile-hover);
+  border-color: var(--lg-border-strong);
+}
+
+.mh-pop-btn:active {
+  transform: scale(0.96);
+}
+
+.mh-pop-btn--fireworks {
+  background-color: rgba(255, 214, 10, 0.22);
+  border-color: rgba(255, 214, 10, 0.52);
+  color: #fff6cc;
+}
+
+.mh-pop-btn--fireworks:hover {
+  background-color: rgba(255, 214, 10, 0.32);
+}
+
+.mh-pop-btn[hidden] {
+  display: none;
+}
+
+/* ==========================================================================
+   3. CELEBRATION & COLLECT TOAST PILL
+   ========================================================================== */
+.mh-banner {
+  position: fixed;
+  top: calc(var(--ui-edge-top) + 92px);
+  left: 50%;
+  z-index: var(--ui-z-toast);
+  transform: translateX(-50%) translateY(-8px);
+  padding: 8px 16px;
+  border-radius: var(--ui-radius-pill);
+  background-color: var(--lg-glass-bg-strong);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  border: var(--ui-hairline) solid rgba(255, 214, 10, 0.45);
+  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--ui-dur-base) var(--ui-ease),
+    transform var(--ui-dur-base) var(--ui-ease-spring),
+    visibility var(--ui-dur-base);
+}
+
+.mh-banner.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+.mh-banner.is-complete {
+  border-color: rgba(255, 214, 10, 0.72);
+  box-shadow:
+    0 12px 32px rgba(255, 214, 10, 0.25),
+    var(--lg-rim-lens);
+}
+
+/* ==========================================================================
+   4. RESPONSIVE MOBILE & LANDSCAPE ADAPTATIONS
+   ========================================================================== */
+@media (max-width: 600px) {
+  .mh-pill-dots {
+    display: none;
+  }
+
+  .mh-banner {
+    top: calc(var(--ui-edge-top) + 96px);
+  }
+}
+
+@media (max-height: 500px) and (pointer: coarse) {
+  .mh-pill {
+    top: calc(48px + var(--safe-top));
+    height: 34px;
+    padding: 0 11px;
+  }
+
+  .mh-popover {
+    top: calc(88px + var(--safe-top));
+    max-height: calc(100dvh - 100px - var(--safe-top) - var(--safe-bottom));
+    overflow-y: auto;
+  }
+
+  .mh-banner {
+    top: calc(48px + var(--safe-top));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mh-root *,
+  .mh-root *::before,
+  .mh-root *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

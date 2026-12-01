@@ -1,0 +1,705 @@
+/* ==========================================================================
+   Urretxu — Swiss Editorial Vector Cartography
+   Warm Paper Canvas (#F4F0E7) · Sandstone Beiges · Charcoal Ink Typography
+   ========================================================================== */
+
+:root {
+  --um-bg: #f4f0e7;
+  --um-bg-deep: #ebe4d6;
+  --um-ink: #1d1b18;
+  --um-ink-soft: rgba(29, 27, 24, 0.72);
+  --um-ink-muted: rgba(29, 27, 24, 0.48);
+  --um-accent: #8a6943;
+  --um-accent-vivid: #b85232;
+  --um-rule: rgba(29, 27, 24, 0.085);
+  --um-rule-strong: rgba(29, 27, 24, 0.24);
+
+  /* Typography Engineering System */
+  --um-font-display: "Barlow Condensed", "DIN Condensed", "Arial Narrow", sans-serif;
+  --um-font-body: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --um-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --um-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.urretxu-map-root {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  pointer-events: none;
+  font-family: var(--um-font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+.urretxu-map {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  overflow: hidden;
+  background-color: var(--um-bg);
+  color: var(--um-ink);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.34s var(--um-ease),
+    visibility 0.34s;
+}
+
+.urretxu-map.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.urretxu-map.is-entering {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.36s ease 0.06s, visibility 0.42s;
+}
+
+/* ==========================================================================
+   ARCHITECTURAL VERTICAL HAIRLINE RAILS
+   ========================================================================== */
+.um-grid-lines {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.um-grid-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--um-rule);
+}
+
+.um-grid-line--1 { left: 8.5%; }
+.um-grid-line--2 { left: 10.2%; }
+.um-grid-line--3 { left: 29.5%; }
+.um-grid-line--4 { left: 31.2%; }
+.um-grid-line--5 { left: 74.5%; }
+.um-grid-line--6 { left: 87.5%; }
+
+/* ==========================================================================
+   TOP NAVIGATION RAIL
+   ========================================================================== */
+.um-topbar {
+  position: absolute;
+  top: max(24px, calc(16px + var(--safe-top, 0px)));
+  left: max(28px, calc(20px + var(--safe-left, 0px)));
+  right: max(28px, calc(20px + var(--safe-right, 0px)));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  transition: opacity 0.24s ease;
+}
+
+.urretxu-map.is-entering .um-topbar,
+.urretxu-map.is-entering .um-editorial,
+.urretxu-map.is-entering .um-stats,
+.urretxu-map.is-entering .um-bottom-right {
+  opacity: 0;
+}
+
+.um-menu-mark {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: 32px;
+  height: 32px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.um-menu-mark span {
+  display: block;
+  width: 20px;
+  height: 1.5px;
+  background: var(--um-ink);
+  transition: width 0.2s var(--um-ease), background 0.2s ease;
+}
+
+.um-menu-mark span:last-child {
+  width: 14px;
+}
+
+.um-menu-mark:hover span {
+  width: 20px;
+  background: var(--um-accent);
+}
+
+.um-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 3.2vw, 44px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px 0;
+}
+
+.um-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.um-nav__item {
+  position: relative;
+  border: 0;
+  background: transparent;
+  padding: 6px 0 10px;
+  font-family: var(--um-font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--um-ink-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.um-nav__item:hover {
+  color: var(--um-ink);
+}
+
+.um-nav__item.is-active {
+  color: var(--um-ink);
+}
+
+.um-nav__item::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 16px;
+  height: 1.5px;
+  background: var(--um-accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.28s var(--um-ease);
+}
+
+.um-nav__item.is-active::after {
+  transform: scaleX(1);
+}
+
+.um-corner-glyph {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--um-rule-strong);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.um-corner-glyph:hover {
+  border-color: var(--um-accent);
+  background: rgba(138, 105, 67, 0.1);
+}
+
+.um-corner-glyph__dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.um-corner-glyph__dots i {
+  width: 2.5px;
+  height: 2.5px;
+  background: var(--um-ink);
+  display: block;
+}
+
+/* ==========================================================================
+   CENTER PURE VECTOR MAP OF URRETXU
+   ========================================================================== */
+.um-stage-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 72px 18vw 56px 14vw;
+  touch-action: none;
+}
+
+.um-vector-stage {
+  width: min(56vw, 76dvh, 610px);
+  aspect-ratio: 600 / 680;
+  transform-origin: var(--dive-x, 85%) var(--dive-y, 57%);
+  transform:
+    translate3d(var(--map-pan-x, 0px), var(--map-pan-y, 0px), 0)
+    scale(var(--map-zoom, 1));
+  transition: transform 0.26s var(--um-ease);
+  will-change: transform;
+}
+
+.urretxu-map.is-entering .um-vector-stage {
+  transform: scale(3.4);
+  transition: transform 0.4s var(--um-ease);
+}
+
+.um-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.um-region {
+  stroke: var(--um-bg);
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+  cursor: pointer;
+  outline: none;
+  transition:
+    opacity 0.26s var(--um-ease),
+    filter 0.22s ease;
+}
+
+.um-region:hover,
+.um-region:focus-visible {
+  filter: brightness(0.95);
+}
+
+.um-region.is-dimmed {
+  opacity: 0.38;
+}
+
+.um-region.is-selected {
+  opacity: 1;
+  filter: brightness(0.96);
+}
+
+.um-region.is-plaza-zone {
+  opacity: 1;
+}
+
+.um-outline {
+  fill: none;
+  stroke: var(--um-bg);
+  stroke-width: 1.6px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   ULTRA-MINIMALIST ARCHITECTURAL PLAZA MARKER (ZERO AI CHINCHETA CLUTTER)
+   ========================================================================== */
+.um-marker {
+  cursor: pointer;
+  outline: none;
+}
+
+.um-marker__hit {
+  fill: transparent;
+}
+
+.um-marker__halo {
+  fill: rgba(244, 240, 231, 0.22);
+  stroke: var(--um-bg);
+  stroke-width: 1.35px;
+  transition: transform 0.28s var(--um-ease), stroke 0.2s ease;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.um-marker__tick {
+  stroke: var(--um-bg);
+  stroke-width: 1.15px;
+  opacity: 0.82;
+  transition: opacity 0.2s ease;
+}
+
+.um-marker__core-outer {
+  fill: var(--um-bg);
+  stroke: var(--um-ink);
+  stroke-width: 1.5px;
+  transition: transform 0.24s var(--um-ease), fill 0.2s ease;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.um-marker__core-inner {
+  fill: var(--um-accent-vivid);
+}
+
+.um-marker__leader {
+  fill: none;
+  stroke: rgba(29, 27, 24, 0.72);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.um-marker__label {
+  font-family: var(--um-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  fill: var(--um-ink);
+  paint-order: stroke;
+  stroke: rgba(244, 240, 231, 0.92);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.um-marker__sublabel {
+  font-family: var(--um-font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.15em;
+  fill: var(--um-accent-vivid);
+  paint-order: stroke;
+  stroke: rgba(244, 240, 231, 0.94);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.um-marker:hover .um-marker__halo,
+.um-marker:focus-visible .um-marker__halo {
+  transform: scale(1.38);
+  stroke: var(--um-ink);
+}
+
+.um-marker:hover .um-marker__core-outer,
+.um-marker:focus-visible .um-marker__core-outer {
+  transform: scale(1.18);
+  fill: var(--um-ink);
+}
+
+/* ==========================================================================
+   BOTTOM-LEFT EDITORIAL TYPOGRAPHY BLOCK (ALIGNED TO LEFT RAIL)
+   ========================================================================== */
+.um-editorial {
+  position: absolute;
+  left: 10.2%;
+  bottom: max(46px, calc(34px + var(--safe-bottom, 0px)));
+  z-index: 8;
+  width: min(295px, 28vw);
+  transition: opacity 0.24s ease;
+}
+
+.um-editorial__title {
+  margin: 0 0 14px;
+  font-family: var(--um-font-display);
+  font-size: clamp(36px, 4.2vw, 54px);
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  color: var(--um-ink);
+  text-wrap: balance;
+}
+
+.um-editorial__body {
+  margin: 0 0 26px;
+  font-family: var(--um-font-body);
+  font-size: 13px;
+  font-weight: 300;
+  line-height: 1.66;
+  letter-spacing: 0.006em;
+  color: var(--um-ink-soft);
+  max-width: 34ch;
+  text-wrap: pretty;
+}
+
+.um-editorial__action-row {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.um-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--um-ink);
+  font-family: var(--um-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.um-cta.is-ready {
+  color: var(--um-accent-vivid);
+}
+
+.um-cta__arrow {
+  display: inline-block;
+  font-size: 13px;
+  line-height: 1;
+  transition: transform 0.22s var(--um-ease);
+}
+
+.um-cta:hover .um-cta__arrow {
+  transform: translate(3px, -3px);
+}
+
+.um-cta:focus-visible {
+  outline: 1px solid var(--um-accent);
+  outline-offset: 6px;
+}
+
+.um-load-meter {
+  display: block;
+  width: 112px;
+  height: 1px;
+  background: var(--um-rule-strong);
+  overflow: hidden;
+  transition: opacity 0.35s ease;
+}
+
+.um-load-meter.is-complete {
+  background: rgba(138, 105, 67, 0.35);
+}
+
+.um-load-meter__fill {
+  display: block;
+  width: 0%;
+  height: 100%;
+  background: var(--um-accent);
+  transition: width 0.24s ease;
+}
+
+/* ==========================================================================
+   RIGHT COLUMN KPI METRICS STACK (ALIGNED TO 74.5% RAIL)
+   ========================================================================== */
+.um-stats {
+  position: absolute;
+  left: calc(74.5% + 24px);
+  top: 50%;
+  transform: translateY(-54%);
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(26px, 3.8vh, 42px);
+  width: min(195px, 21vw);
+  transition: opacity 0.24s ease;
+}
+
+.um-stat__value {
+  font-family: var(--um-font-display);
+  font-size: clamp(25px, 2.3vw, 32px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--um-ink);
+  margin-bottom: 6px;
+}
+
+.um-stat__label {
+  font-family: var(--um-font-body);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  color: var(--um-ink-muted);
+  max-width: 18ch;
+}
+
+/* ==========================================================================
+   BOTTOM-RIGHT SCALE LEGEND & MINIMAL SQUARE ZOOM CONTROLS
+   ========================================================================== */
+.um-bottom-right {
+  position: absolute;
+  right: max(28px, calc(20px + var(--safe-right, 0px)));
+  bottom: max(36px, calc(24px + var(--safe-bottom, 0px)));
+  z-index: 8;
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(24px, 5vw, 96px);
+  transition: opacity 0.24s ease;
+}
+
+.um-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 132px;
+}
+
+.um-legend__bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  height: 4px;
+  gap: 1px;
+}
+
+.um-legend__labels {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--um-font-mono);
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: var(--um-ink-muted);
+}
+
+.um-zoom {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--um-rule-strong);
+}
+
+.um-zoom__btn {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--um-ink);
+  font-family: var(--um-font-mono);
+  font-size: 14px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.um-zoom__btn + .um-zoom__btn {
+  border-top: 1px solid var(--um-rule-strong);
+}
+
+.um-zoom__btn:hover {
+  background: rgba(138, 105, 67, 0.14);
+  color: var(--um-ink);
+}
+
+/* ==========================================================================
+   RESPONSIVE MOBILE / TABLET EDITORIAL LAYOUT
+   ========================================================================== */
+@media (max-width: 900px) {
+  .um-grid-line--1 { left: 5.5%; }
+  .um-grid-line--2 { display: none; }
+  .um-grid-line--3 { left: 50%; }
+  .um-grid-line--4 { display: none; }
+  .um-grid-line--5 { display: none; }
+  .um-grid-line--6 { left: 94.5%; }
+
+  .urretxu-map {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding:
+      max(16px, calc(12px + var(--safe-top, 0px)))
+      max(18px, calc(14px + var(--safe-right, 0px)))
+      max(18px, calc(14px + var(--safe-bottom, 0px)))
+      max(18px, calc(14px + var(--safe-left, 0px)));
+  }
+
+  .um-topbar {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    width: 100%;
+    gap: 12px;
+  }
+
+  .um-nav {
+    justify-content: flex-start;
+    gap: 18px;
+  }
+
+  .um-stage-wrap {
+    position: relative;
+    inset: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 8px 4px;
+  }
+
+  .um-vector-stage {
+    width: min(82vw, 44dvh, 380px);
+  }
+
+  .um-editorial {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    width: 100%;
+    padding-top: 8px;
+    border-top: 1px solid var(--um-rule);
+  }
+
+  .um-editorial__title {
+    font-size: 34px;
+    margin-bottom: 8px;
+  }
+
+  .um-editorial__body {
+    font-size: 12.5px;
+    line-height: 1.56;
+    margin-bottom: 14px;
+    max-width: 44ch;
+  }
+
+  .um-stats {
+    position: relative;
+    left: auto;
+    top: auto;
+    transform: none;
+    width: 100%;
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--um-rule);
+  }
+
+  .um-stat {
+    flex: 1 1 0;
+  }
+
+  .um-stat__value {
+    font-size: 22px;
+    margin-bottom: 4px;
+  }
+
+  .um-stat__label {
+    font-size: 10px;
+    line-height: 1.38;
+  }
+
+  .um-bottom-right {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .urretxu-map,
+  .um-vector-stage,
+  .um-region,
+  .um-marker__halo,
+  .um-marker__core-outer {
+    transition: none !important;
+  }
+}

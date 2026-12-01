@@ -1,0 +1,893 @@
+/* ==========================================================================
+   Iparragirre Plaza 3D — Apple iOS 26/27 Liquid Glass POI & Heritage Sheet
+   Calibrated against sdegenaar/liquid_glass_widgets & ../ui/tokens.css
+   ========================================================================== */
+
+.poi-root {
+  position: fixed;
+  inset: 0;
+  z-index: auto;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: var(--ui-font-sans);
+  color: var(--ui-text);
+  line-height: var(--ui-leading-normal);
+  -webkit-font-smoothing: antialiased;
+}
+
+.poi-root *,
+.poi-root *::before,
+.poi-root *::after {
+  box-sizing: border-box;
+}
+
+.poi-root button {
+  font-family: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  outline: none;
+}
+
+.poi-root button:focus-visible {
+  box-shadow: var(--ui-focus-ring);
+}
+
+/* ==========================================================================
+   1. DESKTOP PROXIMITY PROMPT PILL (z-index: 26)
+   Floating crystalline Liquid Glass capsule with lifted-glass [E] keycap
+   Hidden on mobile portrait & coarse-pointer landscape (handled by thumb arc)
+   ========================================================================== */
+.poi-prompt {
+  position: fixed;
+  bottom: calc(76px + var(--sab, var(--safe-bottom, 0px)));
+  left: 50%;
+  transform: translateX(-50%) translateY(10px);
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  min-height: 44px;
+  max-width: calc(100vw - 32px - var(--sal, var(--safe-left, 0px)) - var(--sar, var(--safe-right, 0px)));
+  padding: 7px 15px 7px 9px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--lg-glass-bg);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--ui-dur-base) var(--ui-ease),
+    transform var(--ui-dur-base) var(--ui-ease),
+    visibility var(--ui-dur-base),
+    border-color var(--ui-dur-fast) var(--ui-ease),
+    background-color var(--ui-dur-fast) var(--ui-ease),
+    box-shadow var(--ui-dur-fast) var(--ui-ease);
+}
+
+.poi-prompt.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+.poi-prompt:hover {
+  background-color: var(--lg-glass-bg-hover);
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-shadow), var(--lg-rim-lens);
+  transform: translateX(-50%) translateY(-1.5px);
+}
+
+.poi-prompt:active {
+  background-color: var(--lg-glass-bg-pressed);
+  transform: translateX(-50%) translateY(0) scale(0.975);
+  transition-duration: var(--ui-dur-release);
+}
+
+.poi-prompt-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--ui-radius-xs);
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-xs);
+  font-weight: 600;
+  color: var(--ui-text);
+  background: var(--lg-glass-lens);
+  border: var(--ui-hairline) solid var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  flex-shrink: 0;
+}
+
+.poi-prompt-copy {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  font-size: var(--ui-text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.poi-prompt-action {
+  color: var(--ui-text-secondary);
+  font-weight: 500;
+  letter-spacing: var(--ui-tracking-normal);
+}
+
+.poi-prompt-sep {
+  color: var(--ui-stone-dim);
+}
+
+.poi-prompt-title {
+  font-family: var(--ui-font-serif);
+  font-size: var(--ui-text-base);
+  font-weight: 600;
+  letter-spacing: var(--ui-tracking-tight);
+  color: var(--ui-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.poi-prompt-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--ui-text-secondary);
+  flex-shrink: 0;
+  transition:
+    transform var(--ui-dur-fast) var(--ui-ease),
+    color var(--ui-dur-fast) var(--ui-ease);
+}
+
+.poi-prompt:hover .poi-prompt-chevron {
+  color: var(--ui-text);
+  transform: translateX(2px);
+}
+
+.poi-prompt-chevron svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ==========================================================================
+   2. iOS 27 LIQUID GLASS HERITAGE MODAL (DESKTOP) / BOTTOM-SHEET (MOBILE)
+   GlassModalSheet — z-index: 42 (global layer stack per ergonomics_spec.md)
+   ========================================================================== */
+.poi-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    calc(20px + var(--sat, var(--safe-top, 0px)))
+    calc(20px + var(--sar, var(--safe-right, 0px)))
+    calc(20px + var(--sab, var(--safe-bottom, 0px)))
+    calc(20px + var(--sal, var(--safe-left, 0px)));
+  background: var(--ui-backdrop-modal);
+  backdrop-filter: blur(10px) saturate(135%);
+  -webkit-backdrop-filter: blur(10px) saturate(135%);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--ui-dur-base) var(--ui-ease),
+    visibility var(--ui-dur-base);
+}
+
+.poi-modal-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.poi-modal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 500px;
+  max-height: calc(100dvh - 40px - var(--sat, var(--safe-top, 0px)) - var(--sab, var(--safe-bottom, 0px)));
+  overflow: hidden;
+  border-radius: 28px;
+  background: var(--lg-glass-bg-sheet);
+  background-image: var(--lg-glass-sheen);
+  backdrop-filter: var(--lg-blur-heavy);
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-shadow-sheet), var(--lg-rim-inset);
+  transform: translateY(16px) scale(0.975);
+  transition: transform var(--ui-dur-sheet) var(--ui-ease);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.poi-modal-backdrop.is-open .poi-modal {
+  transform: translateY(0) scale(1);
+}
+
+/* Luminous iOS 27 specular top meniscus lip */
+.poi-modal-rule {
+  height: 1.5px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 0%,
+    rgba(255, 255, 255, 0.46) 24%,
+    rgba(255, 255, 255, 0.72) 50%,
+    rgba(255, 255, 255, 0.46) 76%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  opacity: 0.9;
+  flex-shrink: 0;
+}
+
+/* Mobile bottom-sheet glass grabber (hidden on desktop) */
+.poi-sheet-handle {
+  display: none;
+  width: 38px;
+  height: 4.5px;
+  border-radius: var(--ui-radius-pill);
+  background: rgba(255, 255, 255, 0.36);
+  box-shadow: inset 0 0.5px 0.5px rgba(255, 255, 255, 0.5);
+  margin: 10px auto 2px;
+  flex-shrink: 0;
+}
+
+/* Topbar: iOS 27 GlassSegmentedControl Track + Circular Glass Close Button */
+.poi-modal-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  padding: 14px 20px 12px;
+  border-bottom: var(--ui-hairline) solid var(--lg-border-subtle);
+  flex-shrink: 0;
+}
+
+.poi-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 3.5px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--lg-solid-well);
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.32),
+    inset 0 -0.5px 0.5px rgba(255, 255, 255, 0.08);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.poi-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.poi-tab-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: var(--ui-radius-pill);
+  border: var(--ui-hairline) solid transparent;
+  font-size: var(--ui-text-sm);
+  font-weight: 500;
+  letter-spacing: var(--ui-tracking-normal);
+  color: var(--ui-text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    color var(--ui-dur-fast) var(--ui-ease),
+    background var(--ui-dur-fast) var(--ui-ease),
+    border-color var(--ui-dur-fast) var(--ui-ease),
+    box-shadow var(--ui-dur-fast) var(--ui-ease),
+    transform var(--ui-dur-fast) var(--ui-ease);
+}
+
+.poi-tab-btn:hover {
+  color: var(--ui-text);
+  background: var(--lg-solid-tile);
+}
+
+.poi-tab-btn:active {
+  transform: scale(0.96);
+  transition-duration: var(--ui-dur-release);
+}
+
+/* Lifted refractive glass lens on active monument tab */
+.poi-tab-btn.is-active {
+  color: var(--ui-text);
+  font-weight: 600;
+  background: var(--lg-glass-lens);
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  backdrop-filter: var(--lg-blur-lens);
+  -webkit-backdrop-filter: var(--lg-blur-lens);
+}
+
+.poi-tab-index {
+  font-family: var(--ui-font-sans);
+  font-size: var(--ui-text-2xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--ui-tracking-wide);
+  color: var(--ui-text-muted);
+  transition: color var(--ui-dur-fast) var(--ui-ease);
+}
+
+.poi-tab-btn.is-active .poi-tab-index {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.poi-close-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--ui-radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-text-secondary);
+  background: var(--lg-solid-tile);
+  background-image: var(--lg-glass-sheen);
+  border: var(--ui-hairline) solid var(--lg-border);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-inset);
+  flex-shrink: 0;
+  transition:
+    background-color var(--ui-dur-fast) var(--ui-ease),
+    color var(--ui-dur-fast) var(--ui-ease),
+    border-color var(--ui-dur-fast) var(--ui-ease),
+    box-shadow var(--ui-dur-fast) var(--ui-ease),
+    transform var(--ui-dur-fast) var(--ui-ease);
+}
+
+.poi-close-icon-btn:hover {
+  background-color: var(--lg-solid-tile-hover);
+  border-color: var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  color: var(--ui-text);
+}
+
+.poi-close-icon-btn:active {
+  background-color: var(--lg-glass-bg-pressed);
+  transform: scale(0.92);
+  transition-duration: var(--ui-dur-release);
+}
+
+/* Scrollable Heritage Content Body */
+.poi-modal-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  padding: 20px 22px 18px;
+}
+
+.poi-modal-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.poi-modal-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.poi-modal-scroll::-webkit-scrollbar-thumb {
+  background: var(--lg-border);
+  border-radius: var(--ui-radius-pill);
+}
+
+/* Header with Lifted-Glass Squircle Emblem + SF Pro Heading */
+.poi-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.poi-emblem {
+  width: 46px;
+  height: 46px;
+  border-radius: var(--ui-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--ui-text);
+  background: var(--lg-glass-lens);
+  border: var(--ui-hairline) solid var(--lg-border-strong);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+}
+
+.poi-emblem svg {
+  width: 22px;
+  height: 22px;
+}
+
+.poi-header-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.poi-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ui-text-2xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--ui-tracking-eyebrow);
+  color: var(--lg-accent-hover);
+  margin-bottom: 5px;
+}
+
+.poi-eyebrow-line {
+  width: 14px;
+  height: 1.5px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--lg-accent);
+  flex-shrink: 0;
+}
+
+.poi-title {
+  margin: 0;
+  font-family: var(--ui-font-serif);
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: var(--ui-tracking-tight);
+  line-height: var(--ui-leading-tight);
+  color: var(--ui-text);
+}
+
+.poi-subtitle {
+  margin: 6px 0 0;
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-leading-normal);
+  color: var(--ui-text-secondary);
+}
+
+/* Inset-Grouped Architectural Facts Card (GlassGroupedSection: solid) */
+.poi-facts {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--lg-solid-card);
+  border-radius: var(--ui-radius-md);
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.12),
+    0 2px 10px rgba(0, 0, 0, 0.16);
+  overflow: hidden;
+}
+
+.poi-fact-chip {
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.poi-fact-chip:not(:first-child) {
+  border-left: var(--ui-hairline) solid var(--lg-border-subtle);
+}
+
+.poi-fact-label {
+  font-size: var(--ui-text-2xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--ui-tracking-eyebrow);
+  color: var(--ui-text-muted);
+}
+
+.poi-fact-value {
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text);
+  line-height: 1.32;
+  word-break: break-word;
+}
+
+/* Historical Narrative Paragraphs */
+.poi-body {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.poi-paragraph {
+  margin: 0;
+  font-size: var(--ui-text-base);
+  line-height: var(--ui-leading-relaxed);
+  color: var(--ui-text-secondary);
+}
+
+/* Inset-Grouped Architectural Highlight Note */
+.poi-callout {
+  position: relative;
+  margin-top: 18px;
+  padding: 13px 15px 13px 19px;
+  border-radius: 16px;
+  background: var(--lg-solid-tile);
+  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.12);
+}
+
+.poi-callout::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  bottom: 11px;
+  left: 7px;
+  width: 3px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--lg-accent);
+  box-shadow: 0 0 8px var(--lg-accent-soft);
+}
+
+.poi-callout-title {
+  font-size: var(--ui-text-2xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--ui-tracking-eyebrow);
+  color: var(--lg-accent-hover);
+  margin-bottom: 4px;
+}
+
+.poi-callout-text {
+  margin: 0;
+  font-size: var(--ui-text-sm);
+  line-height: 1.56;
+  color: var(--ui-text-secondary);
+}
+
+/* Footer: Distance Readout + iOS 27 Liquid Glass "Itxi" Pill Button */
+.poi-footer {
+  padding: 14px 22px 18px;
+  border-top: var(--ui-hairline) solid var(--lg-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  flex-shrink: 0;
+}
+
+.poi-distance-readout {
+  font-size: var(--ui-text-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: var(--ui-text-muted);
+}
+
+.poi-distance-readout.is-near {
+  color: var(--lg-green);
+  font-weight: 600;
+}
+
+.poi-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 22px;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+  letter-spacing: var(--ui-tracking-normal);
+  color: var(--ui-text);
+  background: var(--lg-accent);
+  background-image: var(--lg-glass-sheen);
+  border: var(--ui-hairline) solid rgba(255, 255, 255, 0.34);
+  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  transition:
+    background-color var(--ui-dur-fast) var(--ui-ease),
+    border-color var(--ui-dur-fast) var(--ui-ease),
+    box-shadow var(--ui-dur-fast) var(--ui-ease),
+    transform var(--ui-dur-fast) var(--ui-ease-snappy);
+}
+
+.poi-close-btn:hover {
+  background-color: var(--lg-accent-hover);
+  border-color: rgba(255, 255, 255, 0.48);
+  transform: translateY(-0.5px);
+}
+
+.poi-close-btn:active {
+  transform: scale(0.965);
+  transition-duration: var(--ui-dur-release);
+}
+
+.poi-close-keys {
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-2xs);
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--ui-radius-pill);
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(0, 0, 0, 0.22);
+  border: var(--ui-hairline) solid rgba(255, 255, 255, 0.22);
+}
+
+/* ==========================================================================
+   3. MOBILE PORTRAIT BOTTOM-SHEET (<= 768px)
+   32px continuous top corners, full safe-area insets
+   ========================================================================== */
+@media (max-width: 768px) {
+  .poi-prompt {
+    display: none;
+  }
+
+  .poi-modal-backdrop {
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .poi-modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(82dvh - var(--sat, var(--safe-top, 0px)));
+    border-radius: var(--ui-radius-sheet) var(--ui-radius-sheet) 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding-bottom: calc(18px + var(--sab, var(--safe-bottom, 0px)));
+    transform: translateY(100%);
+  }
+
+  .poi-modal-backdrop.is-open .poi-modal {
+    transform: translateY(0);
+  }
+
+  .poi-sheet-handle {
+    display: block;
+  }
+
+  .poi-modal-topbar {
+    padding: 8px 16px 12px;
+  }
+
+  .poi-tabs {
+    gap: 2px;
+    padding: 3px;
+  }
+
+  .poi-tab-btn {
+    min-height: 38px;
+    padding: 0 12px;
+  }
+
+  .poi-close-icon-btn {
+    width: var(--ui-tap-min);
+    height: var(--ui-tap-min);
+  }
+
+  .poi-modal-scroll {
+    padding: 16px 18px 14px;
+  }
+
+  .poi-title {
+    font-size: 21px;
+  }
+
+  .poi-emblem {
+    width: 42px;
+    height: 42px;
+  }
+
+  .poi-footer {
+    padding: 12px 18px 0;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .poi-close-btn {
+    width: 100%;
+    min-height: var(--ui-tap-min);
+  }
+
+  .poi-close-keys {
+    display: none;
+  }
+
+  .poi-distance-readout {
+    text-align: center;
+  }
+}
+
+/* Narrow phone portrait: iOS inset-grouped horizontal key-value rows */
+@media (max-width: 520px) {
+  .poi-facts {
+    grid-template-columns: 1fr;
+  }
+
+  .poi-fact-chip {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--ui-space-3);
+    padding: 11px 14px;
+  }
+
+  .poi-fact-chip:not(:first-child) {
+    border-left: none;
+    border-top: var(--ui-hairline) solid var(--lg-border-subtle);
+  }
+
+  .poi-fact-value {
+    text-align: right;
+  }
+}
+
+/* ==========================================================================
+   4. LANDSCAPE MOBILE ADJUSTMENTS (max-height: 500px)
+   Compact 2-column facts layout, capped within viewport & safe areas
+   ========================================================================== */
+@media (max-height: 500px) and (pointer: coarse) {
+  .poi-prompt {
+    display: none;
+  }
+}
+
+@media (max-height: 500px) {
+  .poi-modal-backdrop {
+    align-items: flex-end;
+    justify-content: center;
+    padding:
+      calc(8px + var(--sat, var(--safe-top, 0px)))
+      calc(12px + var(--sar, var(--safe-right, 0px)))
+      0
+      calc(12px + var(--sal, var(--safe-left, 0px)));
+  }
+
+  .poi-modal {
+    max-width: 560px;
+    max-height: calc(100dvh - 16px - var(--sat, var(--safe-top, 0px)) - var(--sab, var(--safe-bottom, 0px)));
+    border-radius: 28px 28px 0 0;
+    border-bottom: none;
+    padding-bottom: calc(10px + var(--sab, var(--safe-bottom, 0px)));
+    transform: translateY(100%);
+  }
+
+  .poi-modal-backdrop.is-open .poi-modal {
+    transform: translateY(0);
+  }
+
+  .poi-sheet-handle {
+    display: block;
+    margin: 7px auto 2px;
+  }
+
+  .poi-modal-topbar {
+    padding: 4px 16px 8px;
+  }
+
+  .poi-tabs {
+    padding: 3px;
+  }
+
+  .poi-tab-btn {
+    min-height: 32px;
+    padding: 0 11px;
+  }
+
+  .poi-close-icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .poi-modal-scroll {
+    padding: 12px 16px 10px;
+  }
+
+  .poi-title {
+    font-size: 19px;
+  }
+
+  .poi-emblem {
+    width: 38px;
+    height: 38px;
+  }
+
+  .poi-facts {
+    margin-top: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-radius: 16px;
+  }
+
+  .poi-fact-chip {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 9px 12px;
+  }
+
+  .poi-fact-chip:not(:first-child) {
+    border-left: none;
+    border-top: none;
+  }
+
+  .poi-fact-chip:nth-child(2n) {
+    border-left: var(--ui-hairline) solid var(--lg-border-subtle);
+  }
+
+  .poi-fact-chip:nth-child(n + 3) {
+    border-top: var(--ui-hairline) solid var(--lg-border-subtle);
+    grid-column: 1 / -1;
+  }
+
+  .poi-fact-value {
+    text-align: left;
+  }
+
+  .poi-body {
+    margin-top: 12px;
+    gap: 8px;
+  }
+
+  .poi-paragraph {
+    font-size: var(--ui-text-sm);
+    line-height: 1.54;
+  }
+
+  .poi-callout {
+    margin-top: 12px;
+    padding: 10px 12px 10px 16px;
+    border-radius: 14px;
+  }
+
+  .poi-footer {
+    padding: 10px 16px 0;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .poi-close-btn {
+    width: auto;
+    min-height: 38px;
+    padding: 0 20px;
+  }
+
+  .poi-close-keys {
+    display: none;
+  }
+
+  .poi-distance-readout {
+    text-align: left;
+  }
+}
+
+/* ==========================================================================
+   5. REDUCED MOTION ACCESSIBILITY
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .poi-root *,
+  .poi-root *::before,
+  .poi-root *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,186 @@
+/* ==========================================================================
+   Plaza Iparragirre 3D — Liquid Glass NPC Speech Bubble Overlay
+   Aligned with ../ui/tokens.css (Apple iOS 26/27 Liquid Glass optical tokens)
+   ========================================================================== */
+
+.npc-bubbles-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 22;
+  pointer-events: none;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: var(--ui-font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif);
+  color: var(--ui-text, #ffffff);
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--ui-dur-base, 240ms) var(--ui-ease, cubic-bezier(0.32, 0.72, 0, 1)),
+    visibility var(--ui-dur-base, 240ms);
+}
+
+.npc-bubbles-layer.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.npc-bubbles-layer *,
+.npc-bubbles-layer *::before,
+.npc-bubbles-layer *::after {
+  box-sizing: border-box;
+}
+
+/* Outer GPU-positioned anchor projected from 3D head world coordinates */
+.npc-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform;
+  visibility: hidden;
+}
+
+.npc-bubble.is-visible {
+  visibility: visible;
+}
+
+/* Inner Liquid Glass capsule card centered above the anchor point */
+.npc-bubble-card {
+  position: relative;
+  min-width: 146px;
+  max-width: 244px;
+  padding: 9px 13px 10px;
+  border-radius: var(--ui-radius-md, 20px);
+  background: var(--lg-glass-bg-strong, rgba(24, 26, 32, 0.62));
+  background-image: var(--lg-glass-sheen, linear-gradient(135deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.06) 34%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.12) 100%));
+  backdrop-filter: var(--lg-blur, blur(22px) saturate(185%) brightness(1.06));
+  -webkit-backdrop-filter: var(--lg-blur, blur(22px) saturate(185%) brightness(1.06));
+  border: var(--ui-hairline, 1px) solid var(--lg-border, rgba(255, 255, 255, 0.22));
+  box-shadow:
+    var(--lg-shadow, 0 8px 24px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.16)),
+    var(--lg-rim-inset, inset 0 1px 0.75px rgba(255, 255, 255, 0.42), inset 0 -0.75px 0.75px rgba(255, 255, 255, 0.14));
+  transform: translate(-50%, calc(-100% - 8px)) scale(0.88);
+  transform-origin: 50% 100%;
+  opacity: 0;
+  transition:
+    opacity var(--ui-dur-base, 240ms) var(--ui-ease, cubic-bezier(0.32, 0.72, 0, 1)),
+    transform var(--ui-dur-base, 240ms) var(--ui-ease-spring, cubic-bezier(0.22, 1.18, 0.36, 1));
+}
+
+.npc-bubble.is-visible .npc-bubble-card {
+  opacity: 1;
+  transform: translate(-50%, calc(-100% - 14px)) scale(1);
+}
+
+/* Warm heritage brass meniscus rim for Joxe Mari Iparragirre */
+.npc-bubble--bard .npc-bubble-card {
+  border-color: rgba(255, 214, 10, 0.34);
+  box-shadow:
+    var(--lg-shadow, 0 8px 24px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.16)),
+    inset 0 1px 0.75px rgba(255, 232, 148, 0.48),
+    inset 0 -0.75px 0.75px rgba(255, 214, 10, 0.14);
+}
+
+/* Speaker header row */
+.npc-bubble-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.npc-bubble-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--lg-green, #34c759);
+  box-shadow: 0 0 8px rgba(52, 199, 89, 0.65);
+  flex-shrink: 0;
+}
+
+.npc-bubble--bard .npc-bubble-dot {
+  background: var(--lg-amber, #ffd60a);
+  box-shadow: 0 0 8px rgba(255, 214, 10, 0.7);
+}
+
+.npc-bubble-name {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  line-height: 1.15;
+  color: var(--ui-text-secondary, rgba(235, 235, 245, 0.76));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.npc-bubble-role {
+  margin-left: auto;
+  padding: 1.5px 6px;
+  border-radius: var(--ui-radius-pill, 9999px);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ui-text-secondary, rgba(235, 235, 245, 0.76));
+  background: rgba(255, 255, 255, 0.1);
+  border: var(--ui-hairline, 1px) solid rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
+}
+
+.npc-bubble--bard .npc-bubble-role {
+  color: #ffe885;
+  background: rgba(255, 214, 10, 0.14);
+  border-color: rgba(255, 214, 10, 0.28);
+}
+
+/* Euskara dialogue text */
+.npc-bubble-text {
+  margin: 0;
+  font-size: var(--ui-text-sm, 13px);
+  font-weight: 500;
+  line-height: 1.36;
+  letter-spacing: var(--ui-tracking-normal, -0.005em);
+  color: var(--ui-text, #ffffff);
+  word-break: break-word;
+}
+
+/* Optical frosted glass pointer stem */
+.npc-bubble-tail {
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--lg-glass-bg-strong, rgba(24, 26, 32, 0.62));
+  border-right: var(--ui-hairline, 1px) solid var(--lg-border, rgba(255, 255, 255, 0.22));
+  border-bottom: var(--ui-hairline, 1px) solid var(--lg-border, rgba(255, 255, 255, 0.22));
+  border-bottom-right-radius: 2px;
+}
+
+.npc-bubble--bard .npc-bubble-tail {
+  border-right-color: rgba(255, 214, 10, 0.34);
+  border-bottom-color: rgba(255, 214, 10, 0.34);
+}
+
+@media (max-width: 480px) {
+  .npc-bubble-card {
+    min-width: 132px;
+    max-width: 204px;
+    padding: 8px 11px 9px;
+    border-radius: 16px;
+  }
+
+  .npc-bubble-text {
+    font-size: 12.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .npc-bubbles-layer,
+  .npc-bubble-card {
+    transition-duration: 1ms;
+  }
+}

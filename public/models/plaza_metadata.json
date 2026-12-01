@@ -1,0 +1,282 @@
+{
+  "coordinateSystem": "threejs-y-up",
+  "bounds": {
+    "min": [
+      -17.79,
+      -1.8,
+      -25.94
+    ],
+    "max": [
+      23.24,
+      18.88,
+      16.715
+    ]
+  },
+  "walkableBounds": {
+    "minX": -16.2,
+    "maxX": 11.0,
+    "minZ": -11.2,
+    "maxZ": 14.0,
+    "groundY": 0.0
+  },
+  "spawn": {
+    "position": [
+      -3.2,
+      1.7,
+      9.5
+    ],
+    "lookAt": [
+      1.5,
+      4.2,
+      -4.5
+    ]
+  },
+  "landmarks": [
+    {
+      "id": "centro",
+      "name": "Centro Plaza",
+      "key": "1",
+      "position": [
+        -1.2,
+        1.7,
+        7.5
+      ],
+      "lookAt": [
+        -1.2,
+        4.8,
+        -4.75
+      ],
+      "mapPos": [
+        -1.2,
+        7.5
+      ],
+      "color": "#f2c99b"
+    },
+    {
+      "id": "iglesia",
+      "name": "Iglesia",
+      "key": "2",
+      "position": [
+        -11.8,
+        1.7,
+        0.5
+      ],
+      "lookAt": [
+        -7.5,
+        6.8,
+        -14.5
+      ],
+      "mapPos": [
+        -2.0,
+        -14.6
+      ],
+      "color": "#e85d3f"
+    },
+    {
+      "id": "ayuntamiento",
+      "name": "Ayuntamiento",
+      "key": "3",
+      "position": [
+        1.5,
+        1.7,
+        2.0
+      ],
+      "lookAt": [
+        12.2,
+        5.2,
+        2.0
+      ],
+      "mapPos": [
+        12.2,
+        2.0
+      ],
+      "color": "#d4a838"
+    },
+    {
+      "id": "monumento",
+      "name": "Monumento",
+      "key": "4",
+      "position": [
+        -1.2,
+        1.7,
+        1.8
+      ],
+      "lookAt": [
+        -1.2,
+        4.8,
+        -4.75
+      ],
+      "mapPos": [
+        -1.2,
+        -4.75
+      ],
+      "color": "#65a832"
+    }
+  ],
+  "lanternPositions": [
+    [
+      6.6,
+      3.75,
+      -2.2
+    ],
+    [
+      -14.45,
+      3.75,
+      4.0
+    ],
+    [
+      -14.45,
+      3.75,
+      -1.0
+    ],
+    [
+      11.65,
+      4.879,
+      9.399
+    ],
+    [
+      11.65,
+      4.879,
+      -5.469
+    ]
+  ],
+  "collections": {
+    "Col_01_Base_Plaza": {
+      "nodeName": "Col_01_Base_Plaza",
+      "meshCount": 3,
+      "bounds": {
+        "min": [
+          -17.79,
+          -1.8,
+          -25.94
+        ],
+        "max": [
+          23.24,
+          3.36,
+          16.715
+        ]
+      }
+    },
+    "Col_02_Iglesia": {
+      "nodeName": "Col_02_Iglesia",
+      "meshCount": 5,
+      "bounds": {
+        "min": [
+          -16.5,
+          0.0,
+          -25.36
+        ],
+        "max": [
+          14.18,
+          18.88,
+          -11.615
+        ]
+      }
+    },
+    "Col_03_Ayuntamiento": {
+      "nodeName": "Col_03_Ayuntamiento",
+      "meshCount": 3,
+      "bounds": {
+        "min": [
+          11.2,
+          0.0,
+          -11.569
+        ],
+        "max": [
+          22.786,
+          14.16,
+          15.5
+        ]
+      }
+    },
+    "Col_04_Monumento_Vegetacion": {
+      "nodeName": "Col_04_Monumento_Vegetacion",
+      "meshCount": 7,
+      "bounds": {
+        "min": [
+          -9.827,
+          0.366,
+          -9.18
+        ],
+        "max": [
+          7.253,
+          8.619,
+          -1.951
+        ]
+      }
+    },
+    "Col_05_Mobiliario_Iluminacion": {
+      "nodeName": "Col_05_Mobiliario_Iluminacion",
+      "meshCount": 6,
+      "bounds": {
+        "min": [
+          -15.548,
+          -0.04,
+          -4.45
+        ],
+        "max": [
+          10.15,
+          4.634,
+          14.85
+        ]
+      }
+    },
+    "Col_07_Props_Vida_Plaza": {
+      "nodeName": "Col_07_Props_Vida_Plaza",
+      "meshCount": 2,
+      "bounds": {
+        "min": [
+          -15.718,
+          0.0,
+          -7.475
+        ],
+        "max": [
+          10.26,
+          2.65,
+          13.01
+        ]
+      }
+    },
+    "Col_06_Clouds": {
+      "nodeName": "Col_06_Clouds",
+      "parentNode": "Col_06_Cielo_PixelArt",
+      "meshCount": 16,
+      "bounds": {
+        "min": [
+          -27.2,
+          13.8,
+          -29.39
+        ],
+        "max": [
+          26.51,
+          24.18,
+          21.55
+        ]
+      }
+    },
+    "Col_06_Sun_PixelArt": {
+      "nodeName": "Col_06_Sun_PixelArt",
+      "parentNode": "Col_06_Cielo_PixelArt",
+      "meshCount": 2,
+      "bounds": {
+        "min": [
+          -23.59,
+          16.76,
+          -31.668
+        ],
+        "max": [
+          28.72,
+          24.79,
+          8.92
+        ]
+      }
+    }
+  },
+  "stats": {
+    "nodes": 53,
+    "meshes": 44,
+    "primitives": 224,
+    "materials": 104,
+    "fileSizeBytes": 3887008
+  }
+}
