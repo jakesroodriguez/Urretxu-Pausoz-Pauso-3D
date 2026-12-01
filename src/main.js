@@ -23,6 +23,7 @@ import { createPhotoMode } from './photo/photoMode.js';
 import { createMinimalWorldUi } from './ui/minimalWorldUi.js';
 import { createUrretxuMap } from './map/urretxuMap.js';
 import { createHandOverlay3D } from './hand/handOverlay3D.js';
+import { HandNavigationController } from './controls/HandNavigationController.js';
 
 const TIME_LABELS = {
   day: 'Eguna',
@@ -83,6 +84,8 @@ async function bootstrap() {
   let minimalWorldUi = null;
   let urretxuMap = null;
   let handOverlay = null;
+  let navController = null;
+  let wasHandNavActive = false;
 
   let hudModalOpen = true;
   let poiModalOpen = false;
@@ -102,12 +105,36 @@ async function bootstrap() {
       fallbackSpawn: { position: [-3.2, 1.7, 9.5], lookAt: [1.5, 4.2, -4.5] },
     },
     'pagoeta-plaza': {
-      metaUrl: './models/pagoeta_metadata.json?v=2',
-      glbUrl: './models/pagoeta_plaza.glb?v=2',
+      metaUrl: './models/pagoeta_metadata.json?v=3',
+      glbUrl: './models/pagoeta_plaza.glb?v=3',
       label: 'Pagoeta Plaza',
       fallbackSpawn: { position: [-2.0, 1.7, 9.8], lookAt: [1.5, 5.5, -4.0] },
     },
   };
+
+  function resolveNavBounds(meta, walkCtrl) {
+    const wb = meta?.walkableBounds || walkCtrl?._walkableBounds;
+    if (!wb) return null;
+    if (Array.isArray(wb.min) && Array.isArray(wb.max)) {
+      return { minX: wb.min[0], maxX: wb.max[0], minZ: wb.min[2] ?? wb.min[1], maxZ: wb.max[2] ?? wb.max[1] };
+    }
+    if (Number.isFinite(wb.minX) && Number.isFinite(wb.maxX)) {
+      return { minX: wb.minX, maxX: wb.maxX, minZ: wb.minZ, maxZ: wb.maxZ };
+    }
+    return null;
+  }
+
+  function syncNavMapConfig(meta, spawnCfg) {
+    if (!navController) return;
+    navController.setBounds(resolveNavBounds(meta, controller));
+    if (spawnCfg) {
+      navController.setInitialPose({
+        position: [spawnCfg.position?.[0] ?? 0, (spawnCfg.position?.[1] ?? 0) + 1.68, spawnCfg.position?.[2] ?? 0],
+        lookAt: spawnCfg.lookAt,
+        fov: 58,
+      });
+    }
+  }
 
   function applyLocationExtrasVisibility(sceneId) {
     const isIparragirre = sceneId === 'iparragirre-plaza';
@@ -152,6 +179,8 @@ async function bootstrap() {
       controller.buildCollider(root, metadata);
       const spawnCfg = metadata?.spawn || cfg.fallbackSpawn;
       controller.spawn(spawnCfg);
+      syncNavMapConfig(metadata, spawnCfg);
+      wasHandNavActive = false;
 
       spatialAudio?.setRoot?.(root);
       nightWindows?.dispose?.();
@@ -488,6 +517,12 @@ async function bootstrap() {
   const handOverlayRoot = document.getElementById('hand-overlay-root') || hudRoot;
   handOverlay = createHandOverlay3D(handOverlayRoot, {
     modelUrl: './models/rigged_hand.glb',
+    onLandmarks: (multiHandLandmarks) => {
+      navController?.updateLandmarks?.(multiHandLandmarks);
+    },
+    onModeChange: (mode) => {
+      navController?.setMode?.(mode);
+    },
   });
   handOverlay.setSuspended(false);
   // Request camera permission automatically so the top-left 3D hand mirrors live motion immediately
@@ -543,6 +578,24 @@ async function bootstrap() {
       onJump: () => spatialAudio?.playJump?.(),
       onLand: (impact) => spatialAudio?.playLandThud?.(impact),
       onSitChange: (sittingDown) => spatialAudio?.playSitSound?.(sittingDown),
+    });
+
+    navController = new HandNavigationController({
+      camera: plazaScene.camera,
+      mode: 'single',
+      onStateChange: (navState) => {
+        handOverlay?.setNavigationState?.(navState);
+      },
+      onToggleDayNight: () => {
+        if (!ready || !plazaScene) return;
+        const current = plazaScene.getTimeOfDay();
+        const next = TIME_ORDER[(TIME_ORDER.indexOf(current) + 1) % TIME_ORDER.length];
+        applyTimeOfDay(next, true);
+      },
+      onWave: () => {
+        if (!ready || !controller) return;
+        controller.triggerWave();
+      },
     });
 
     touchControls = createTouchControls(hudRoot, {
@@ -706,6 +759,17 @@ async function bootstrap() {
         return;
       }
 
+      if (e.code === 'KeyR') {
+        if (navController) {
+          navController.reset();
+        }
+        const cfg = SCENE_CONFIGS[activeSceneId] || SCENE_CONFIGS['iparragirre-plaza'];
+        controller?.spawn?.(metadata?.spawn || cfg.fallbackSpawn);
+        wasHandNavActive = false;
+        hud?.showToast?.('Kamera berrezarrita');
+        return;
+      }
+
       if (e.code === 'KeyK') {
         if (!spatialAudio) return;
         tryUnlockAudio().then(() => {
@@ -825,6 +889,7 @@ async function bootstrap() {
     applyLens('0.5x', false);
     const defaultSpawn = metadata.spawn || { position: [-3.2, 1.7, 9.5], lookAt: [1.5, 4.2, -4.5] };
     controller.spawn(defaultSpawn);
+    syncNavMapConfig(metadata, defaultSpawn);
 
     // Initial lighting (Ilunabarra / Sunset by default, immediate so frame 0 is golden twilight), weather & prime aerial drone overview
     applyTimeOfDay('sunset', false, true);
@@ -883,6 +948,7 @@ async function bootstrap() {
         hud.setTouchEnabled(touchControls.isEnabled());
       },
       handOverlay,
+      navController,
       metadata,
     };
 
@@ -926,10 +992,24 @@ async function bootstrap() {
 
       const introRunning = Boolean(introFlyIn && introFlyIn.isActive());
       if (introRunning) {
+        wasHandNavActive = false;
         introFlyIn.update(dt);
       } else if (droneCamera && droneCamera.isActive()) {
+        wasHandNavActive = false;
         droneCamera.update(dt);
+      } else if (navController && navController.hasActiveHand && !poiModalOpen && !photoModeOpen) {
+        if (!wasHandNavActive) {
+          navController.syncFromCamera(plazaScene.camera);
+          wasHandNavActive = true;
+        }
+        navController.update(dt, now);
+        controller.position.x = plazaScene.camera.position.x;
+        controller.position.z = plazaScene.camera.position.z;
+        controller.yaw = navController.camYaw;
+        controller.pitch = navController.camPitch;
+        controller.tickAvatarIdle?.(dt);
       } else {
+        wasHandNavActive = false;
         controller.update(dt);
       }
 

@@ -240,19 +240,19 @@ export class GestureHysteresisFilter {
  */
 export class HandNoiseFilter {
   constructor(options = {}) {
-    this.minConfidence = options.minConfidence ?? 0.55;
-    this.maxJumpRatio = options.maxJumpRatio ?? 0.72;
-    this.holdMs = options.holdMs ?? 220;
+    this.minConfidence = options.minConfidence ?? 0.25;
+    this.maxJumpRatio = options.maxJumpRatio ?? 1.45;
+    this.holdMs = options.holdMs ?? 240;
     this.decayMs = options.decayMs ?? 480;
-    this.handednessConfirmFrames = options.handednessConfirmFrames ?? 4;
+    this.handednessConfirmFrames = options.handednessConfirmFrames ?? 5;
 
-    // Separate One Euro profiles: wrist/MCP steadier, fingertips slightly snappier
+    // Separate One Euro profiles: snappy enough for real-time tracking, steady at rest
     const tipIndices = new Set([4, 8, 12, 16, 20]);
     this.landmarkFilters = Array.from({ length: 21 }, (_, idx) =>
       new OneEuroFilter3D(
         tipIndices.has(idx)
-          ? { minCutOff: 1.85, beta: 0.08, dCutOff: 1.0 }
-          : { minCutOff: 1.25, beta: 0.045, dCutOff: 1.0 }
+          ? { minCutOff: 2.4, beta: 0.16, dCutOff: 1.0 }
+          : { minCutOff: 1.7, beta: 0.09, dCutOff: 1.0 }
       )
     );
 

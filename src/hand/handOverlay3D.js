@@ -6,35 +6,40 @@ import { HandTracker, TRACKER_STATES } from './handTracker.js';
 import { HandRetargeter } from './handRetargeter.js';
 
 /**
- * Top-left fixed 3D Hand Studio Overlay.
+ * Top-left Minimal Editorial 3D Hand Studio Overlay.
  *
- * Renders ./models/rigged_hand.glb (or procedural articulated fallback) inside a
- * dedicated Three.js studio-lit viewport with real-time MediaPipe tracking and
- * multi-stage anti-noise filtering.
+ * Renders ./models/rigged_hand.glb tightly framed around the palm & fingers
+ * (minimal forearm), drives it with MediaPipe + anti-noise filter, and forwards
+ * multiHandLandmarks to HandNavigationController.
  */
 export function createHandOverlay3D(
   rootEl,
-  { modelUrl = './models/rigged_hand.glb' } = {}
+  {
+    modelUrl = './models/rigged_hand.glb',
+    onLandmarks = () => {},
+    onModeChange = () => {},
+  } = {}
 ) {
   const panel = document.createElement('aside');
   panel.className = 'hand-overlay';
-  panel.setAttribute('aria-label', 'Eskuen 3D Tracking Ikuspegia');
+  panel.setAttribute('aria-label', 'Eskuen 3D Nabigazioa');
 
   panel.innerHTML = `
     <div class="hand-overlay__header">
       <div class="hand-overlay__status">
         <span class="hand-overlay__led" data-ho="led" data-state="idle"></span>
-        <span class="hand-overlay__title">Hand Rig 3D</span>
+        <span class="hand-overlay__title">Esku-kontrola</span>
       </div>
       <div class="hand-overlay__header-actions">
-        <button type="button" class="hand-overlay__icon-btn" data-ho="pip-btn" title="Erakutsi/ezkutatu kamera aurrebista" aria-label="Kamera aurrebista">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button type="button" class="hand-overlay__mode-btn" data-ho="mode-btn" title="1 edo 2 esku modua (1H / 2H)" aria-label="Aldatu 1 edo 2 esku modura">1H</button>
+        <button type="button" class="hand-overlay__icon-btn" data-ho="pip-btn" title="Kamera aurrebista" aria-label="Kamera aurrebista">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M23 7l-7 5 7 5V7z"></path>
             <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
           </svg>
         </button>
         <button type="button" class="hand-overlay__icon-btn" data-ho="collapse-btn" title="Tolestu/Zabaldu" aria-label="Tolestu panela" aria-expanded="true">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="18 15 12 9 6 15"></polyline>
           </svg>
         </button>
@@ -44,13 +49,13 @@ export function createHandOverlay3D(
     <div class="hand-overlay__stage">
       <canvas class="hand-overlay__canvas" data-ho="canvas"></canvas>
       <video class="hand-overlay__pip" data-ho="pip" playsinline muted autoplay></video>
-      <span class="hand-overlay__badge" data-ho="badge">IDLE</span>
+      <span class="hand-overlay__badge" data-ho="badge">Geldituta</span>
     </div>
 
     <div class="hand-overlay__footer">
-      <p class="hand-overlay__msg" data-ho="msg" role="status" aria-live="polite">Kamera prest · Klikatu aktibatzeko</p>
+      <p class="hand-overlay__msg" data-ho="msg" role="status" aria-live="polite">Kamera prest</p>
       <button type="button" class="hand-overlay__btn" data-ho="toggle-btn">
-        Activar cámara
+        Aktibatu kamera
       </button>
     </div>
   `;
@@ -62,6 +67,7 @@ export function createHandOverlay3D(
   const badgeEl = panel.querySelector('[data-ho="badge"]');
   const canvasEl = panel.querySelector('[data-ho="canvas"]');
   const pipVideoEl = panel.querySelector('[data-ho="pip"]');
+  const modeBtn = panel.querySelector('[data-ho="mode-btn"]');
   const pipBtn = panel.querySelector('[data-ho="pip-btn"]');
   const collapseBtn = panel.querySelector('[data-ho="collapse-btn"]');
   const toggleBtn = panel.querySelector('[data-ho="toggle-btn"]');
@@ -81,7 +87,7 @@ export function createHandOverlay3D(
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.1;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -91,44 +97,50 @@ export function createHandOverlay3D(
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTex;
-  scene.environmentIntensity = 0.72;
+  scene.environmentIntensity = 0.7;
 
-  const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 5);
-  camera.position.set(0, 0.02, 0.48);
-  camera.lookAt(0, 0, 0);
+  // Balanced wide studio framing so the full hand sits comfortably centered with zero clipping
+  const BASE_CAM_Z = 0.42;
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.04, 5);
+  camera.position.set(0, 0.012, BASE_CAM_Z);
+  camera.lookAt(0, 0.0, 0);
 
-  // Studio 3-point lighting to sculpt palm & knuckle folds
-  const hemiLight = new THREE.HemisphereLight('#dceeff', '#3b2d26', 0.9);
+  // Studio 3-point lighting to sculpt palm & knuckle folds from any rotation angle
+  const hemiLight = new THREE.HemisphereLight('#f5ede0', '#4a3a30', 1.12);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight('#fff2e3', 2.55);
-  keyLight.position.set(-0.35, 0.45, 0.52);
+  const keyLight = new THREE.DirectionalLight('#fff2e3', 2.35);
+  keyLight.position.set(-0.35, 0.45, 0.55);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(1024, 1024);
   keyLight.shadow.camera.near = 0.1;
   keyLight.shadow.camera.far = 2.0;
-  keyLight.shadow.camera.left = -0.22;
-  keyLight.shadow.camera.right = 0.22;
-  keyLight.shadow.camera.top = 0.22;
-  keyLight.shadow.camera.bottom = -0.22;
+  keyLight.shadow.camera.left = -0.25;
+  keyLight.shadow.camera.right = 0.25;
+  keyLight.shadow.camera.top = 0.25;
+  keyLight.shadow.camera.bottom = -0.25;
   keyLight.shadow.bias = -0.0005;
   keyLight.shadow.normalBias = 0.015;
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight('#93c5fd', 1.35);
+  const rimLight = new THREE.DirectionalLight('#dcd5c8', 1.35);
   rimLight.position.set(0.45, 0.28, -0.45);
   scene.add(rimLight);
 
-  const bounceLight = new THREE.PointLight('#ffd8bc', 0.42, 1.5);
-  bounceLight.position.set(0.08, -0.28, 0.25);
+  const bounceLight = new THREE.PointLight('#ffd8bc', 0.55, 1.8);
+  bounceLight.position.set(0.08, -0.22, 0.3);
   scene.add(bounceLight);
 
   function syncRendererSize() {
     const rect = canvasEl.getBoundingClientRect();
     const w = Math.max(120, Math.round(rect.width || 192));
-    const h = Math.max(100, Math.round(rect.height || 162));
+    const h = Math.max(100, Math.round(rect.height || 176));
+    const aspect = w / h;
     renderer.setSize(w, h, false);
-    camera.aspect = w / h;
+    camera.aspect = aspect;
+    // Pull back automatically on narrow viewports so fingertips never clip horizontally
+    camera.position.z = BASE_CAM_Z / Math.min(1, Math.max(0.65, aspect));
+    camera.lookAt(0, 0, 0);
     camera.updateProjectionMatrix();
   }
   syncRendererSize();
@@ -152,7 +164,7 @@ export function createHandOverlay3D(
     modelUrl,
     onModelStatus: ({ isFallback }) => {
       if (tracker.state === TRACKER_STATES.IDLE && isFallback) {
-        badgeEl.textContent = 'RIG DEMO';
+        badgeEl.textContent = 'Rig demo';
       }
     },
   });
@@ -163,17 +175,33 @@ export function createHandOverlay3D(
   let lastRawTimestampMs = 0;
   let showPip = false;
   let collapsed = false;
+  let dualMode = false;
   let pausedByExternalModal = false;
   let disposed = false;
+  let navStatusText = 'Geldituta';
+
+  function formatActionLabel(raw) {
+    if (!raw) return 'Geldituta';
+    const lower = raw.toLowerCase();
+    return lower.charAt(0).toUpperCase() + lower.slice(1);
+  }
+
+  function applyNavigationState({ gesture = 'idle', actionLabel = 'GELDITUTA', colorHex = '#d6cfc2' } = {}) {
+    navStatusText = formatActionLabel(actionLabel);
+    badgeEl.textContent = navStatusText;
+    badgeEl.style.setProperty('--ho-accent', colorHex || '#d6cfc2');
+    retargeter.setGestureFeedback({ gesture, colorHex });
+  }
 
   const tracker = new HandTracker({
     targetFps: 30,
+    numHands: 1,
     onStateChange: ({ state, message }) => {
       ledEl.dataset.state = state;
       msgEl.textContent = message;
 
       if (state === TRACKER_STATES.RUNNING) {
-        toggleBtn.textContent = 'Pausar';
+        toggleBtn.textContent = 'Pausatu';
         toggleBtn.classList.add('is-active');
         toggleBtn.disabled = false;
         syncPipStream();
@@ -181,28 +209,38 @@ export function createHandOverlay3D(
         state === TRACKER_STATES.REQUESTING_CAMERA ||
         state === TRACKER_STATES.LOADING_MODEL
       ) {
-        toggleBtn.textContent = 'Cargando…';
+        toggleBtn.textContent = 'Kargatzen…';
         toggleBtn.disabled = true;
       } else if (state === TRACKER_STATES.PAUSED) {
-        toggleBtn.textContent = 'Reanudar';
+        toggleBtn.textContent = 'Jarraitu';
         toggleBtn.classList.remove('is-active');
         toggleBtn.disabled = false;
         noiseFilter.reset();
         lastFilteredFrame = null;
-        badgeEl.textContent = 'PAUSA';
+        onLandmarks([]);
+        applyNavigationState({ gesture: 'idle', actionLabel: 'Pausatuta', colorHex: '#c89d66' });
         syncPipStream();
       } else {
-        toggleBtn.textContent = 'Activar cámara';
+        toggleBtn.textContent = 'Aktibatu kamera';
         toggleBtn.classList.remove('is-active');
         toggleBtn.disabled = false;
         noiseFilter.reset();
         lastFilteredFrame = null;
-        badgeEl.textContent = state === TRACKER_STATES.IDLE ? 'IDLE' : 'ERROR';
+        onLandmarks([]);
+        applyNavigationState({
+          gesture: 'idle',
+          actionLabel: state === TRACKER_STATES.IDLE ? 'Geldituta' : 'Errorea',
+          colorHex: state === TRACKER_STATES.IDLE ? '#d6cfc2' : '#d96b52',
+        });
         syncPipStream();
       }
     },
     onFrame: (frame) => {
       lastRawTimestampMs = frame.timestampMs;
+
+      // Forward normalized MediaPipe landmarks (1 or 2 hands) to HandNavigationController
+      onLandmarks(frame.multiHandLandmarks || []);
+
       lastFilteredFrame = noiseFilter.process(frame.worldLandmarks, {
         confidence: frame.confidence,
         handedness: frame.handedness,
@@ -210,18 +248,13 @@ export function createHandOverlay3D(
       });
 
       if (lastFilteredFrame.active) {
-        const handLabel = lastFilteredFrame.handedness === 'Left' ? 'IZQ' : 'DER';
-        const gestureLabel = lastFilteredFrame.gesture?.gesture?.toUpperCase() || 'OPEN';
-        const fpsLabel = frame.fps > 0 ? ` · ${frame.fps}fps` : '';
-        badgeEl.textContent = `${handLabel} · ${gestureLabel}${fpsLabel}`;
-        if (lastFilteredFrame.holding) {
-          msgEl.textContent = 'Manteniendo pose…';
-        } else {
-          msgEl.textContent = `Tracking activo (${handLabel})`;
-        }
+        const handLabel = lastFilteredFrame.handedness === 'Left' ? 'Ezkerra' : 'Eskuina';
+        const fpsLabel = frame.fps > 0 ? ` · ${frame.fps} fps` : '';
+        msgEl.textContent = lastFilteredFrame.holding
+          ? 'Mantentzen…'
+          : `${handLabel}${fpsLabel}`;
       } else {
-        badgeEl.textContent = frame.fps > 0 ? `BUSCANDO · ${frame.fps}fps` : 'BUSCANDO';
-        msgEl.textContent = 'Muestra tu mano frente a la cámara';
+        msgEl.textContent = 'Erakutsi eskua kamerari';
       }
     },
   });
@@ -246,6 +279,14 @@ export function createHandOverlay3D(
     tracker.toggle();
   });
 
+  modeBtn.addEventListener('click', async () => {
+    dualMode = !dualMode;
+    modeBtn.textContent = dualMode ? '2H' : '1H';
+    modeBtn.classList.toggle('is-dual', dualMode);
+    await tracker.setNumHands(dualMode ? 2 : 1);
+    onModeChange(dualMode ? 'dual' : 'single');
+  });
+
   pipBtn.addEventListener('click', () => {
     showPip = !showPip;
     pipBtn.classList.toggle('is-active', showPip);
@@ -257,8 +298,8 @@ export function createHandOverlay3D(
     panel.classList.toggle('is-collapsed', collapsed);
     collapseBtn.setAttribute('aria-expanded', String(!collapsed));
     collapseBtn.innerHTML = collapsed
-      ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>`
-      : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"></polyline></svg>`;
+      ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>`
+      : `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"></polyline></svg>`;
     if (!collapsed) {
       requestAnimationFrame(() => syncRendererSize());
     }
@@ -299,6 +340,13 @@ export function createHandOverlay3D(
     startCamera: () => tracker.start(),
     pauseCamera: () => tracker.pause(),
     reloadModel: () => retargeter.load(),
+    setNavigationState: (state) => applyNavigationState(state),
+    setMode: async (mode) => {
+      dualMode = mode === 'dual';
+      modeBtn.textContent = dualMode ? '2H' : '1H';
+      modeBtn.classList.toggle('is-dual', dualMode);
+      await tracker.setNumHands(dualMode ? 2 : 1);
+    },
     setSuspended: (suspended) => {
       pausedByExternalModal = Boolean(suspended);
       panel.style.display = pausedByExternalModal ? 'none' : '';
@@ -306,6 +354,8 @@ export function createHandOverlay3D(
     getState: () => ({
       tracker: tracker.getState(),
       isFallbackModel: retargeter.isFallbackModel,
+      mode: dualMode ? 'dual' : 'single',
+      navStatusText,
       collapsed,
       showPip,
     }),

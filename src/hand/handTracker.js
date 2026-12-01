@@ -29,6 +29,7 @@ export const TRACKER_STATES = {
 export class HandTracker {
   constructor({
     targetFps = 30,
+    numHands = 1,
     minDetectionConfidence = 0.58,
     minPresenceConfidence = 0.58,
     minTrackingConfidence = 0.55,
@@ -36,6 +37,7 @@ export class HandTracker {
     onFrame = () => {},
   } = {}) {
     this.targetFps = targetFps;
+    this.numHands = numHands === 2 ? 2 : 1;
     this.minDetectionConfidence = minDetectionConfidence;
     this.minPresenceConfidence = minPresenceConfidence;
     this.minTrackingConfidence = minTrackingConfidence;
@@ -55,6 +57,7 @@ export class HandTracker {
     this.rafId = null;
     this.lastVideoTime = -1;
     this.lastInferenceMs = 0;
+    this._lastDetectTs = 0;
     this.fpsAccum = 0;
     this.fpsCount = 0;
     this.currentFps = 0;
@@ -119,7 +122,7 @@ export class HandTracker {
 
     const commonOpts = {
       runningMode: 'VIDEO',
-      numHands: 1,
+      numHands: this.numHands,
       minHandDetectionConfidence: this.minDetectionConfidence,
       minHandPresenceConfidence: this.minPresenceConfidence,
       minTrackingConfidence: this.minTrackingConfidence,
@@ -248,6 +251,19 @@ export class HandTracker {
     }
   }
 
+  async setNumHands(n) {
+    const next = n === 2 ? 2 : 1;
+    if (this.numHands === next) return;
+    this.numHands = next;
+    if (this.handLandmarker) {
+      try {
+        await this.handLandmarker.setOptions({ numHands: next });
+      } catch (err) {
+        console.warn('[HandTracker] setNumHands warning:', err);
+      }
+    }
+  }
+
   pause() {
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
@@ -299,9 +315,11 @@ export class HandTracker {
       this.lastVideoTime = videoTime;
 
       const t0 = performance.now();
+      const detectTs = Math.max(this._lastDetectTs + 1, Math.round(t0));
+      this._lastDetectTs = detectTs;
       let result = null;
       try {
-        result = this.handLandmarker.detectForVideo(this.videoEl, t0);
+        result = this.handLandmarker.detectForVideo(this.videoEl, detectTs);
       } catch (err) {
         console.warn('[HandTracker] detectForVideo warning:', err);
         return;
@@ -322,6 +340,7 @@ export class HandTracker {
 
       const worldLandmarks = result?.worldLandmarks?.[0] || null;
       const imageLandmarks = result?.landmarks?.[0] || null;
+      const multiHandLandmarks = Array.isArray(result?.landmarks) ? result.landmarks : [];
       const handednessEntry = result?.handedness?.[0]?.[0] || result?.handednesses?.[0]?.[0] || null;
 
       this.onFrame({
@@ -329,6 +348,7 @@ export class HandTracker {
         fps: this.currentFps,
         worldLandmarks,
         imageLandmarks,
+        multiHandLandmarks,
         handedness: handednessEntry?.categoryName || 'Right',
         confidence: handednessEntry?.score ?? (worldLandmarks ? 0.9 : 0),
       });

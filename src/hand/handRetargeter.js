@@ -42,11 +42,24 @@ function toVec3(lm, mirrorX = true) {
   return new THREE.Vector3(mirrorX ? -lm.x : lm.x, -lm.y, -lm.z);
 }
 
+// Natural resting finger splay angles (radians) in hand.L space (thumb=-X, pinky=+X)
+// Subtracted from rawSplay so resting open fingers do not double-splay or cross
+const FINGER_REST_SPLAY = {
+  index: 0.14,
+  middle: 0.0,
+  ring: -0.1,
+  pinky: -0.22,
+};
+
 function signedAngleBetween(v1, v2, planeNormal) {
-  const a = v1.clone().normalize();
-  const b = v2.clone().normalize();
+  const n = planeNormal.clone().normalize();
+  const a = v1.clone().addScaledVector(n, -v1.dot(n));
+  const b = v2.clone().addScaledVector(n, -v2.dot(n));
+  if (a.lengthSq() < 1e-6 || b.lengthSq() < 1e-6) return 0;
+  a.normalize();
+  b.normalize();
   const cross = new THREE.Vector3().crossVectors(a, b);
-  const sin = cross.dot(planeNormal);
+  const sin = cross.dot(n);
   const cos = clamp(a.dot(b), -1, 1);
   return Math.atan2(sin, cos);
 }
@@ -273,6 +286,11 @@ export class HandRetargeter {
     this.boneMap = null;
     this.boneCalib = new Map();
     this.morphBindings = [];
+    this._handMaterials = [];
+    this._targetEmissiveColor = new THREE.Color(0x000000);
+    this._targetEmissiveIntensity = 0;
+    this._baseScale = 1;
+    this._baseCenter = new THREE.Vector3();
     this.morphValues = {
       palmFold: 0,
       thenarFold: 0,
@@ -295,6 +313,9 @@ export class HandRetargeter {
 
     this._scratchQuat = new THREE.Quaternion();
     this._scratchEuler = new THREE.Euler();
+    this._scratchVec = new THREE.Vector3();
+    this._palmCentroid = new THREE.Vector3();
+    this._targetContainerPos = new THREE.Vector3();
     this._idleTime = 0;
   }
 
@@ -331,6 +352,7 @@ export class HandRetargeter {
     this.boneMap = null;
     this.boneCalib.clear();
     this.morphBindings = [];
+    this._handMaterials = [];
   }
 
   _setupLoadedScene(sceneRoot, isFallback, explicitBones = null) {
@@ -339,6 +361,7 @@ export class HandRetargeter {
 
     const discoveredBones = explicitBones ? [...explicitBones] : [];
     const discoveredMeshes = [];
+    const materialSet = new Set();
 
     sceneRoot.traverse((obj) => {
       if (obj.isMesh) {
@@ -346,13 +369,20 @@ export class HandRetargeter {
         obj.receiveShadow = true;
         obj.frustumCulled = false;
         discoveredMeshes.push(obj.name || 'Mesh');
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && 'emissive' in m) {
+            materialSet.add(m);
+          }
+        }
       }
       if (!explicitBones && obj.isBone) {
         discoveredBones.push(obj);
       }
     });
+    this._handMaterials = Array.from(materialSet);
 
-    // Normalize scale & center inside ~0.22m studio frame
+    // Normalize scale & center cleanly with comfortable margin around the hand
     const box = new THREE.Box3().setFromObject(sceneRoot);
     const size = new THREE.Vector3();
     const center = new THREE.Vector3();
@@ -360,10 +390,17 @@ export class HandRetargeter {
     box.getCenter(center);
 
     const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-    const targetSpan = 0.22;
+    const targetSpan = 0.21;
     const scale = targetSpan / maxDim;
+    this._baseScale = scale;
+    this._baseCenter.copy(center);
     sceneRoot.scale.setScalar(scale);
-    sceneRoot.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
+    sceneRoot.position.set(
+      -center.x * scale,
+      -center.y * scale - 0.006,
+      -center.z * scale
+    );
+    this.container.position.set(0, 0, 0);
 
     this.container.add(sceneRoot);
     sceneRoot.updateMatrixWorld(true);
@@ -389,6 +426,7 @@ export class HandRetargeter {
     }
 
     this._calibrateRestAxes();
+    this._centerOnPalm(1.0);
   }
 
   /**
@@ -480,46 +518,89 @@ export class HandRetargeter {
   }
 
   /**
-   * Computes palm orthonormal basis from filtered 3D landmarks.
-   * Returns { basisMatrix, palmUp, palmSide, palmNormal }
+   * Computes palm orthonormal basis in canonical hand.L local space
+   * (thumb = -X, pinky = +X, palmUp = +Y, palmNormal = +Z).
+   *
+   * Note on MediaPipe selfie webcam convention:
+   * - Physical RIGHT hand on raw webcam reports handedness='Left'.
+   *   In mirrored screen view, its thumb sits on +X (right side), so we mirror
+   *   handRoot.scale.x = -baseScale and read landmarks with mirrorX=false so local
+   *   rig coordinates stay in hand.L space (thumb=-X).
+   * - Physical LEFT hand on raw webcam reports handedness='Right'.
+   *   In mirrored screen view, its thumb sits on -X (left side), so we keep
+   *   handRoot.scale.x = +baseScale and read landmarks with mirrorX=true.
    */
   _computePalmBasis(landmarks, handedness) {
-    const wrist = toVec3(landmarks[0], true);
-    const indexMcp = toVec3(landmarks[5], true);
-    const middleMcp = toVec3(landmarks[9], true);
-    const pinkyMcp = toVec3(landmarks[17], true);
+    // Physical right hand (MediaPipe 'Left') -> mirror 3D mesh X and keep lm.x unflipped
+    const isMirroredRightHand = handedness === 'Left';
+    const mirrorX = !isMirroredRightHand;
+
+    const wrist = toVec3(landmarks[0], mirrorX);
+    const indexMcp = toVec3(landmarks[5], mirrorX);
+    const middleMcp = toVec3(landmarks[9], mirrorX);
+    const pinkyMcp = toVec3(landmarks[17], mirrorX);
 
     const palmUp = middleMcp.clone().sub(wrist).normalize();
+    // In canonical hand.L space: index (-X) - pinky (+X) = across (-X)
     const across = indexMcp.clone().sub(pinkyMcp).normalize();
 
-    // Handedness-consistent palm normal facing toward palm interior
-    const sideSign = handedness === 'Left' ? -1 : 1;
-    const palmNormal = new THREE.Vector3()
-      .crossVectors(across, palmUp)
-      .multiplyScalar(sideSign)
-      .normalize();
-
+    // palmUp (+Y) x across (-X) = +Z (out of palm toward viewer) for BOTH Left and Right hands!
+    const palmNormal = new THREE.Vector3().crossVectors(palmUp, across).normalize();
     const palmSide = new THREE.Vector3().crossVectors(palmUp, palmNormal).normalize();
 
     const basisMatrix = new THREE.Matrix4().makeBasis(palmSide, palmUp, palmNormal);
-    return { basisMatrix, palmUp, palmSide, palmNormal };
+    return { basisMatrix, palmUp, palmSide, palmNormal, mirrorX, isMirroredRightHand };
+  }
+
+  setGestureFeedback({ gesture = 'idle', colorHex = null } = {}) {
+    if (!colorHex || gesture === 'idle') {
+      this._targetEmissiveIntensity = 0;
+      this._targetEmissiveColor.set(0x000000);
+      return;
+    }
+    this._targetEmissiveColor.set(colorHex);
+    this._targetEmissiveIntensity = gesture === 'wave' ? 0.22 : 0.13;
   }
 
   /**
    * Applies filtered landmarks from HandNoiseFilter.process() to the 3D rig.
    */
   update(filteredResult, dtSec) {
+    // Smooth subtle emissive accent on existing hand material
+    const emAlpha = HandNoiseFilter.slerpAlpha(dtSec || 0.016, 10);
+    for (const mat of this._handMaterials) {
+      if (!mat.emissive) continue;
+      mat.emissive.lerp(this._targetEmissiveColor, emAlpha);
+      mat.emissiveIntensity =
+        (mat.emissiveIntensity ?? 0) * (1 - emAlpha) + this._targetEmissiveIntensity * emAlpha;
+    }
+
     if (!this.handRoot || !this.boneMap) return;
 
     this._idleTime += dtSec;
 
     if (!filteredResult || !filteredResult.active || !filteredResult.landmarks) {
       this._applyIdleBreathing(dtSec);
+      this._centerOnPalm(dtSec);
       return;
     }
 
     const { landmarks, handedness, decayFactor = 0, gesture } = filteredResult;
-    const { basisMatrix, palmUp, palmSide, palmNormal } = this._computePalmBasis(landmarks, handedness);
+    const {
+      basisMatrix,
+      palmUp,
+      palmSide,
+      palmNormal,
+      mirrorX,
+      isMirroredRightHand,
+    } = this._computePalmBasis(landmarks, handedness);
+
+    // Match 3D hand chirality to mirrored webcam hand so thumb/pinky never invert
+    const desiredScaleX = isMirroredRightHand ? -this._baseScale : this._baseScale;
+    if (Math.abs(this.handRoot.scale.x - desiredScaleX) > 1e-6) {
+      this.handRoot.scale.x = desiredScaleX;
+      this.handRoot.position.x = -this._baseCenter.x * desiredScaleX;
+    }
 
     const wristBone = this.boneMap.wrist;
     if (wristBone && this.boneCalib.has(wristBone)) {
@@ -529,19 +610,19 @@ export class HandRetargeter {
       if (decayFactor > 0) {
         blendedTarget.slerp(calib.restQuat, decayFactor);
       }
-      HandNoiseFilter.slerpQuaternion(wristBone.quaternion, blendedTarget, dtSec, 16);
+      HandNoiseFilter.slerpQuaternion(wristBone.quaternion, blendedTarget, dtSec, 22);
     }
 
-    // Solve 4 main fingers (index, middle, ring, pinky)
+    // Solve 4 main fingers (index, middle, ring, pinky) in canonical hand.L space
     let totalMcpFlex = 0;
     const fingerCreases = {};
 
     for (const finger of ['index', 'middle', 'ring', 'pinky']) {
       const [iMcp, iPip, iDip, iTip] = FINGER_LANDMARK_INDICES[finger];
-      const pMcp = toVec3(landmarks[iMcp], true);
-      const pPip = toVec3(landmarks[iPip], true);
-      const pDip = toVec3(landmarks[iDip], true);
-      const pTip = toVec3(landmarks[iTip], true);
+      const pMcp = toVec3(landmarks[iMcp], mirrorX);
+      const pPip = toVec3(landmarks[iPip], mirrorX);
+      const pDip = toVec3(landmarks[iDip], mirrorX);
+      const pTip = toVec3(landmarks[iTip], mirrorX);
 
       const vProx = pPip.clone().sub(pMcp).normalize();
       const vMid = pDip.clone().sub(pPip).normalize();
@@ -554,16 +635,17 @@ export class HandRetargeter {
       const rawPipFlex = signedAngleBetween(vProx, vMid, curlPlaneNormal);
       const rawDipFlex = signedAngleBetween(vMid, vDist, curlPlaneNormal);
 
-      // Splay/abduction in palm plane (palmUp vs vProx projected onto palm plane)
+      // Splay/abduction relative to finger's natural rest angle (prevents finger crossing)
       const vProxPalmProj = vProx
         .clone()
         .addScaledVector(palmNormal, -vProx.dot(palmNormal))
         .normalize();
       const rawSplay = signedAngleBetween(palmUp, vProxPalmProj, palmNormal);
+      const deltaSplay = (rawSplay - (FINGER_REST_SPLAY[finger] || 0)) * 0.5;
 
       const clamped = HandNoiseFilter.clampFingerAngles(finger, {
         mcpFlex: rawMcpFlex,
-        mcpSplay: rawSplay,
+        mcpSplay: deltaSplay,
         pipFlex: Math.max(0, rawPipFlex),
         dipFlex: Math.max(0, rawDipFlex),
       });
@@ -572,43 +654,42 @@ export class HandRetargeter {
       fingerCreases[finger] = clamp((clamped.pipFlex + clamped.dipFlex) / 2.9, 0, 1);
 
       const chain = this.boneMap[finger];
-      this._driveBoneAngles(chain[0], clamped.mcpFlex, clamped.mcpSplay, decayFactor, dtSec, 20);
-      this._driveBoneAngles(chain[1], clamped.pipFlex, 0, decayFactor, dtSec, 22);
-      this._driveBoneAngles(chain[2], clamped.dipFlex, 0, decayFactor, dtSec, 22);
+      this._driveBoneAngles(chain[0], clamped.mcpFlex, clamped.mcpSplay, decayFactor, dtSec, 24);
+      this._driveBoneAngles(chain[1], clamped.pipFlex, 0, decayFactor, dtSec, 26);
+      this._driveBoneAngles(chain[2], clamped.dipFlex, 0, decayFactor, dtSec, 26);
     }
 
-    // Solve thumb (CMC opposition + abduction + MCP + IP)
+    // Solve thumb in canonical hand.L space (thumb is ALWAYS on -palmSide)
     {
       const [iCmc, iMcp, iIp, iTip] = FINGER_LANDMARK_INDICES.thumb;
-      const pCmc = toVec3(landmarks[iCmc], true);
-      const pMcp = toVec3(landmarks[iMcp], true);
-      const pIp = toVec3(landmarks[iIp], true);
-      const pTip = toVec3(landmarks[iTip], true);
+      const pCmc = toVec3(landmarks[iCmc], mirrorX);
+      const pMcp = toVec3(landmarks[iMcp], mirrorX);
+      const pIp = toVec3(landmarks[iIp], mirrorX);
+      const pTip = toVec3(landmarks[iTip], mirrorX);
 
       const vMeta = pMcp.clone().sub(pCmc).normalize();
       const vProx = pIp.clone().sub(pMcp).normalize();
       const vDist = pTip.clone().sub(pIp).normalize();
 
-      // Rest thumb metacarpal direction points outward (-palmSide) & up (+palmUp)
-      const thumbSideSign = handedness === 'Left' ? 1 : -1;
+      // Rest thumb metacarpal direction in hand.L points outward (-palmSide) & up (+palmUp)
       const restThumbDir = palmUp
         .clone()
         .multiplyScalar(0.76)
-        .addScaledVector(palmSide, thumbSideSign * 0.65)
+        .addScaledVector(palmSide, -0.65)
         .normalize();
       const thumbCurlNormal = new THREE.Vector3().crossVectors(vMeta, palmNormal).normalize();
       if (thumbCurlNormal.lengthSq() < 1e-4) {
         thumbCurlNormal.copy(palmSide);
       }
 
-      const thumbOpposition = Math.max(0, signedAngleBetween(restThumbDir, vMeta, palmUp) * -thumbSideSign);
-      const thumbAbduct = signedAngleBetween(restThumbDir, vMeta, palmNormal) * thumbSideSign;
-      const thumbMcpFlex = Math.abs(signedAngleBetween(vMeta, vProx, thumbCurlNormal));
-      const thumbIpFlex = Math.abs(signedAngleBetween(vProx, vDist, thumbCurlNormal));
+      const thumbOpposition = Math.max(0, signedAngleBetween(restThumbDir, vMeta, palmUp));
+      const thumbAbduct = signedAngleBetween(restThumbDir, vMeta, palmNormal);
+      const thumbMcpFlex = Math.max(0, signedAngleBetween(vMeta, vProx, thumbCurlNormal));
+      const thumbIpFlex = Math.max(0, signedAngleBetween(vProx, vDist, thumbCurlNormal));
 
       const clampedThumb = HandNoiseFilter.clampFingerAngles('thumb', {
         cmcFlex: thumbOpposition,
-        cmcAbduct: thumbAbduct * 0.65,
+        cmcAbduct: thumbAbduct * 0.55,
         mcpFlex: thumbMcpFlex,
         ipFlex: thumbIpFlex,
       });
@@ -616,9 +697,9 @@ export class HandRetargeter {
       fingerCreases.thumb = clamp((clampedThumb.mcpFlex + clampedThumb.ipFlex) / 2.2, 0, 1);
 
       const chain = this.boneMap.thumb;
-      this._driveBoneAngles(chain[0], clampedThumb.cmcFlex, clampedThumb.cmcAbduct, decayFactor, dtSec, 18);
-      this._driveBoneAngles(chain[1], clampedThumb.mcpFlex, 0, decayFactor, dtSec, 20);
-      this._driveBoneAngles(chain[2], clampedThumb.ipFlex, 0, decayFactor, dtSec, 22);
+      this._driveBoneAngles(chain[0], clampedThumb.cmcFlex, clampedThumb.cmcAbduct, decayFactor, dtSec, 22);
+      this._driveBoneAngles(chain[1], clampedThumb.mcpFlex, 0, decayFactor, dtSec, 24);
+      this._driveBoneAngles(chain[2], clampedThumb.ipFlex, 0, decayFactor, dtSec, 26);
     }
 
     // Update biomechanical morph target drivers (palm folds, creases, pinch, fist)
@@ -645,6 +726,45 @@ export class HandRetargeter {
     };
 
     this._applyMorphTargets(targetMorphs, dtSec);
+    this._centerOnPalm(dtSec);
+  }
+
+  /**
+   * Keeps the live palm/knuckle centroid pinned to world (0,0,0) so rotating
+   * the wrist in 360° never swings the hand out of the frame.
+   */
+  _centerOnPalm(dtSec) {
+    if (!this.handRoot || !this.boneMap) return;
+    this.container.updateMatrixWorld(true);
+
+    const anchors = [
+      this.boneMap.wrist,
+      this.boneMap.index?.[0],
+      this.boneMap.middle?.[0],
+      this.boneMap.middle?.[1],
+      this.boneMap.ring?.[0],
+      this.boneMap.pinky?.[0],
+      this.boneMap.thumb?.[1],
+    ].filter(Boolean);
+
+    if (anchors.length === 0) return;
+
+    this._palmCentroid.set(0, 0, 0);
+    for (const bone of anchors) {
+      bone.getWorldPosition(this._scratchVec);
+      this._palmCentroid.add(this._scratchVec);
+    }
+    this._palmCentroid.divideScalar(anchors.length);
+
+    // Offset needed relative to current container.position to bring centroid to (0, 0, 0)
+    this._targetContainerPos.set(
+      this.container.position.x - this._palmCentroid.x,
+      this.container.position.y - this._palmCentroid.y,
+      this.container.position.z - this._palmCentroid.z
+    );
+
+    const alpha = dtSec >= 1.0 ? 1.0 : HandNoiseFilter.slerpAlpha(dtSec, 14);
+    this.container.position.lerp(this._targetContainerPos, alpha);
   }
 
   _driveBoneAngles(bone, flexRad, splayRad, decayFactor, dtSec, lambda) {

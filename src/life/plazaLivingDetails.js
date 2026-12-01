@@ -18,10 +18,13 @@ const TREE_CANOPIES_IPARRAGIRRE = [
 ];
 
 const TREE_CANOPIES_PAGOETA = [
-  { x: -24.5, y: 5.4, z: 13.1, rx: 2.8, ry: 1.4, rz: 2.8 }, // SW plaza tree
-  { x: 19.2, y: 5.4, z: 13.1, rx: 2.8, ry: 1.4, rz: 2.8 },  // SE plaza tree
-  { x: 26.8, y: 9.8, z: 7.5, rx: 3.6, ry: 1.8, rz: 4.0 },   // East hillside above mural
-  { x: -27.6, y: 4.2, z: -10.6, rx: 2.4, ry: 1.2, rz: 2.4 }, // Ikastola left tree
+  { x: -25.05, y: 4.30, z: 12.81, rx: 2.45, ry: 1.3, rz: 2.45 }, // Arbol_Plaza_SO
+  { x:  19.18, y: 4.26, z: 12.82, rx: 2.43, ry: 1.3, rz: 2.43 }, // Arbol_Plaza_SE
+  { x: -27.60, y: 3.29, z: -10.46, rx: 2.04, ry: 1.1, rz: 2.04 }, // Arbol_Oeste_Ikastola
+  { x:  28.42, y: 11.91, z:  5.21, rx: 2.68, ry: 1.6, rz: 2.68 }, // Arbol_Ladera_1 (bosquete ASPACE)
+  { x:  27.33, y:  9.51, z:  9.61, rx: 2.53, ry: 1.5, rz: 2.53 }, // Arbol_Ladera_2 (bosquete mural)
+  { x:  29.37, y: 10.88, z:  1.68, rx: 2.47, ry: 1.5, rz: 2.47 }, // Arbol_Aspace_Terraza_1
+  { x:  25.91, y:  7.51, z: 12.43, rx: 2.22, ry: 1.3, rz: 2.22 }, // Arbol_Ladera_SE
 ];
 
 let activeTreeCanopies = TREE_CANOPIES_IPARRAGIRRE;
