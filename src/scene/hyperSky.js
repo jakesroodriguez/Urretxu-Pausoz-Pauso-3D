@@ -345,7 +345,8 @@ const HYPER_SKY_VERT = /* glsl */ `
   void main() {
     vWorldDir = normalize(position);
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
+    vec4 pos = projectionMatrix * mvPosition;
+    gl_Position = pos.xyww;
   }
 `;
 
@@ -986,7 +987,9 @@ export function createHyperSky({ isMobile = false } = {}) {
     fragmentShader: fragShader,
     uniforms,
     side: THREE.BackSide,
+    depthTest: true,
     depthWrite: false,
+    depthFunc: THREE.LessEqualDepth,
     fog: false,
     toneMapped: true,
   });
@@ -995,7 +998,7 @@ export function createHyperSky({ isMobile = false } = {}) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'HyperRealistic_AtmosphericSkyDome';
   mesh.frustumCulled = false;
-  mesh.renderOrder = -1000;
+  mesh.renderOrder = 1;
 
   // Lightweight isolated sky scene for cached PMREM IBL environment reflections
   const envScene = new THREE.Scene();

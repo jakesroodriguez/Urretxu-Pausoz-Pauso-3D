@@ -47,7 +47,9 @@ const LANTERN_MATERIAL_RE = /Luz_Farola/i;
 const CLOUD_OR_SKY_RE = /Cloud|Nube|Col_06/i;
 const SUN_OR_SPARKLE_RE = /Sol_Pixel|Destello_Pixel/i;
 const NO_SHADOW_CASTER_RE =
-  /_NoShadow|Pavimento_Losas|Base_Tierra|Base_Bordillo|Parterre_Central_Cesped|Parterre_Central_Bordillo|Escalinata_Portico|Fuente_Oeste_Agua|Geranios|Flores|Follaje|Detalle|Jardineras|Placa_Institucional|Anilla_Central|Canalones|Iglesia_Campana_|M01_Explanada_Adoquin|M01_Arquetas|M01_Talud|M01_Base_Trasera|M01_Ladera_Este|M01_Valla_Galvanizada|Hojas_Caidas|Ikastola_Rotulo|Ikastola_Barandillas|Cesped_Iglesia|Iglesia_Silleria_Almohadillada|Iglesia_Plomos_Vidrieras|Arbol_.*_Copa|Copas_Merged|Prop_|Bicicleta_|Bolardos_|Alcorques_/i;
+  /_NoShadow|Pavimento_Losas|Base_Tierra|Base_Bordillo|Parterre_Central_Cesped|Parterre_Central_Bordillo|Escalinata_Portico|Fuente_Oeste_Agua|Geranios|Flores|Follaje|Follaje_|Detalle|Jardineras|Placa_Institucional|Anilla_Central|Canalones|Iglesia_Campana_|M01_Explanada_Adoquin|M01_Arquetas|M01_Talud|M01_Base_Trasera|M01_Ladera_Este|M01_Ladera_Este_Arbustos|M01_Valla_Galvanizada|M01_Ladera_Extendida|M01_Montes_Horizonte|Hierba_Campa|Hojas_Caidas|Ikastola_Rotulo|Ikastola_Barandillas|Cesped_Iglesia|Iglesia_Silleria_Almohadillada|Iglesia_Plomos_Vidrieras|Arbol_.*_Copa|Copas_Merged|Prop_|Bicicleta_|Bolardos_|Alcorques_|Static_Col_01_Plaza|Static_Col_07_Props/i;
+const FOLIAGE_NO_SHADOW_RE =
+  /Arbol_.*_Copa|Copas_Merged|M01_Ladera_Este_Arbustos|Follaje_|Hierba_Campa/i;
 const NO_SHADOW_MATERIAL_RE =
   /^(MAT_Cristal_Oscuro|MAT_Ayto_Cristal_|MAT_Luz_Farola|MAT_Fuente_Agua|MAT_Verde_Cesped|MAT_Junta_Tierra)/i;
 
@@ -406,17 +408,24 @@ function selectFarthestPointPositions(positions, maxCount) {
 // Main Factory: createPlazaScene
 // ============================================================================
 
-export function createPlazaScene({ canvas, onProgress } = {}) {
+export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = 'sunset' } = {}) {
   const targetCanvas = canvas || document.getElementById('plaza-canvas');
   if (!targetCanvas) {
     throw new Error('[plazaScene] No canvas element provided or found (#plaza-canvas).');
   }
 
+  THREE.Cache.enabled = true;
+
+  const initMode = VALID_MODES.has(String(initialTimeOfDay || '').toLowerCase())
+    ? String(initialTimeOfDay).toLowerCase()
+    : 'sunset';
+  const initPreset = TIME_PRESETS[initMode];
+
   const isMobile = isMobileDevice();
-  const staticDprCap = isMobile ? 1.25 : 1.5;
-  const dprFloor = isMobile ? 0.85 : 1.0;
   const getDeviceDpr = () =>
     typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const staticDprCap = Math.min(getDeviceDpr(), isMobile ? 1.5 : 2.0);
+  const dprFloor = isMobile ? 1.0 : 1.25;
 
   const getSize = () => ({
     width: Math.max(1, targetCanvas.clientWidth || window.innerWidth),
@@ -427,9 +436,9 @@ export function createPlazaScene({ canvas, onProgress } = {}) {
 
   // --- Scene ---
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(TIME_PRESETS.day.midSkyColor);
-  scene.fog = new THREE.FogExp2(TIME_PRESETS.day.fogColor, TIME_PRESETS.day.fogDensity);
-  scene.environmentIntensity = TIME_PRESETS.day.envIntensity;
+  scene.background = new THREE.Color(initPreset.midSkyColor);
+  scene.fog = new THREE.FogExp2(initPreset.fogColor, initPreset.fogDensity);
+  scene.environmentIntensity = initPreset.envIntensity;
 
   // --- Camera (Adaptive iPhone 0.5x / 1x Lens) ---
   let activeLens = DEFAULT_LENS;
@@ -455,9 +464,11 @@ export function createPlazaScene({ canvas, onProgress } = {}) {
   renderer.setSize(initW, initH, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = TIME_PRESETS.day.exposure;
+  renderer.toneMappingExposure = initPreset.exposure;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 
   const onVisibilityChange = () => {
     resumeGraceTime = 1.0;
@@ -477,11 +488,11 @@ export function createPlazaScene({ canvas, onProgress } = {}) {
 
   // --- Lighting Rig ---
   const keyLight = new THREE.DirectionalLight(
-    TIME_PRESETS.day.keyColor,
-    TIME_PRESETS.day.keyIntensity
+    initPreset.keyColor,
+    initPreset.keyIntensity
   );
   keyLight.name = 'Plaza_MainSunLight';
-  keyLight.position.copy(TIME_PRESETS.day.keyPos);
+  keyLight.position.copy(initPreset.keyPos);
   keyLight.castShadow = true;
   const shadowSize = isMobile ? 512 : 1024;
   const shadowExtent = 28;
@@ -499,19 +510,19 @@ export function createPlazaScene({ canvas, onProgress } = {}) {
   scene.add(keyLight.target);
 
   const hemiLight = new THREE.HemisphereLight(
-    TIME_PRESETS.day.hemiSky,
-    TIME_PRESETS.day.hemiGround,
-    TIME_PRESETS.day.hemiIntensity
+    initPreset.hemiSky,
+    initPreset.hemiGround,
+    initPreset.hemiIntensity
   );
   hemiLight.name = 'Plaza_HemisphereFill';
   scene.add(hemiLight);
 
   const fillLight = new THREE.DirectionalLight(
-    TIME_PRESETS.day.fillColor,
-    TIME_PRESETS.day.fillIntensity
+    initPreset.fillColor,
+    initPreset.fillIntensity
   );
   fillLight.name = 'Plaza_SecondaryFill';
-  fillLight.position.copy(TIME_PRESETS.day.fillPos);
+  fillLight.position.copy(initPreset.fillPos);
   fillLight.castShadow = false;
   scene.add(fillLight);
 
@@ -520,12 +531,14 @@ export function createPlazaScene({ canvas, onProgress } = {}) {
   scene.add(lanternGroup);
 
   // --- Internal State ---
-  let currentMode = 'day';
+  let currentMode = initMode;
   let elapsedTime = 0;
   let plazaRoot = null;
   let hasVoxelSunInModel = false;
   let dracoLoader = null;
   let visualTransitionRemaining = 0;
+  const SHADOW_UPDATE_INTERVAL = 0.05; // ~20 Hz (50ms) during active gameplay
+  let shadowUpdateAccum = 0;
 
   const cloudEntries = []; // { obj, basePos, speed, bobAmp, bobFreq, phase }
   const cloudMaterials = new Set();
@@ -538,42 +551,42 @@ export function createPlazaScene({ canvas, onProgress } = {}) {
 
   // Target visual state for smooth time-of-day transitions
   const targetState = {
-    zenithColor: new THREE.Color(TIME_PRESETS.day.zenithColor),
-    midSkyColor: new THREE.Color(TIME_PRESETS.day.midSkyColor),
-    horizonColor: new THREE.Color(TIME_PRESETS.day.horizonColor),
-    horizonSunColor: new THREE.Color(TIME_PRESETS.day.horizonSunColor),
-    groundColor: new THREE.Color(TIME_PRESETS.day.groundColor),
-    sunDir: TIME_PRESETS.day.sunDir.clone(),
-    sunCore: new THREE.Color(TIME_PRESETS.day.sunCoreColor),
-    sunMid: new THREE.Color(TIME_PRESETS.day.sunMidColor),
-    sunCorona: new THREE.Color(TIME_PRESETS.day.sunCoronaColor),
-    sunGlowStrength: TIME_PRESETS.day.sunGlowStrength,
-    cloudSunColor: new THREE.Color(TIME_PRESETS.day.cloudSunColor),
-    cloudAmbientTop: new THREE.Color(TIME_PRESETS.day.cloudAmbientTop),
-    cloudAmbientBot: new THREE.Color(TIME_PRESETS.day.cloudAmbientBot),
-    cirrusColor: new THREE.Color(TIME_PRESETS.day.cirrusColor),
-    sunsetFactor: TIME_PRESETS.day.sunsetFactor,
-    nightFactor: TIME_PRESETS.day.nightFactor,
-    envIntensity: TIME_PRESETS.day.envIntensity,
-    keyColor: new THREE.Color(TIME_PRESETS.day.keyColor),
-    keyIntensity: TIME_PRESETS.day.keyIntensity,
-    keyPos: TIME_PRESETS.day.keyPos.clone(),
-    hemiSky: new THREE.Color(TIME_PRESETS.day.hemiSky),
-    hemiGround: new THREE.Color(TIME_PRESETS.day.hemiGround),
-    hemiIntensity: TIME_PRESETS.day.hemiIntensity,
-    fillColor: new THREE.Color(TIME_PRESETS.day.fillColor),
-    fillIntensity: TIME_PRESETS.day.fillIntensity,
-    fillPos: TIME_PRESETS.day.fillPos.clone(),
-    fogColor: new THREE.Color(TIME_PRESETS.day.fogColor),
-    fogDensity: TIME_PRESETS.day.fogDensity,
-    exposure: TIME_PRESETS.day.exposure,
-    lanternLightIntensity: TIME_PRESETS.day.lanternLightIntensity,
-    lanternEmissiveIntensity: TIME_PRESETS.day.lanternEmissiveIntensity,
-    cloudTint: new THREE.Color(TIME_PRESETS.day.cloudTint),
+    zenithColor: new THREE.Color(initPreset.zenithColor),
+    midSkyColor: new THREE.Color(initPreset.midSkyColor),
+    horizonColor: new THREE.Color(initPreset.horizonColor),
+    horizonSunColor: new THREE.Color(initPreset.horizonSunColor),
+    groundColor: new THREE.Color(initPreset.groundColor),
+    sunDir: initPreset.sunDir.clone(),
+    sunCore: new THREE.Color(initPreset.sunCoreColor),
+    sunMid: new THREE.Color(initPreset.sunMidColor),
+    sunCorona: new THREE.Color(initPreset.sunCoronaColor),
+    sunGlowStrength: initPreset.sunGlowStrength,
+    cloudSunColor: new THREE.Color(initPreset.cloudSunColor),
+    cloudAmbientTop: new THREE.Color(initPreset.cloudAmbientTop),
+    cloudAmbientBot: new THREE.Color(initPreset.cloudAmbientBot),
+    cirrusColor: new THREE.Color(initPreset.cirrusColor),
+    sunsetFactor: initPreset.sunsetFactor,
+    nightFactor: initPreset.nightFactor,
+    envIntensity: initPreset.envIntensity,
+    keyColor: new THREE.Color(initPreset.keyColor),
+    keyIntensity: initPreset.keyIntensity,
+    keyPos: initPreset.keyPos.clone(),
+    hemiSky: new THREE.Color(initPreset.hemiSky),
+    hemiGround: new THREE.Color(initPreset.hemiGround),
+    hemiIntensity: initPreset.hemiIntensity,
+    fillColor: new THREE.Color(initPreset.fillColor),
+    fillIntensity: initPreset.fillIntensity,
+    fillPos: initPreset.fillPos.clone(),
+    fogColor: new THREE.Color(initPreset.fogColor),
+    fogDensity: initPreset.fogDensity,
+    exposure: initPreset.exposure,
+    lanternLightIntensity: initPreset.lanternLightIntensity,
+    lanternEmissiveIntensity: initPreset.lanternEmissiveIntensity,
+    cloudTint: new THREE.Color(initPreset.cloudTint),
   };
 
-  let currentLanternBaseIntensity = TIME_PRESETS.day.lanternLightIntensity;
-  let currentLanternEmissive = TIME_PRESETS.day.lanternEmissiveIntensity;
+  let currentLanternBaseIntensity = initPreset.lanternLightIntensity;
+  let currentLanternEmissive = initPreset.lanternEmissiveIntensity;
   let pendingEnvCaptureMode = null;
 
   function syncSkyEnvironment(mode) {
@@ -630,9 +643,13 @@ export function createPlazaScene({ canvas, onProgress } = {}) {
       visualTransitionRemaining = 0;
       pendingEnvCaptureMode = null;
       syncSkyEnvironment(mode);
+      renderer.shadowMap.needsUpdate = true;
+      shadowUpdateAccum = 0;
     } else {
       visualTransitionRemaining = 2.6;
       pendingEnvCaptureMode = mode;
+      renderer.shadowMap.needsUpdate = true;
+      shadowUpdateAccum = 0;
     }
   }
 
@@ -893,6 +910,7 @@ export function createPlazaScene({ canvas, onProgress } = {}) {
     if (!dracoLoader) {
       dracoLoader = new DRACOLoader();
       dracoLoader.setDecoderPath('./draco/');
+      dracoLoader.preload();
     }
 
     const loader = new GLTFLoader();
@@ -908,34 +926,25 @@ export function createPlazaScene({ canvas, onProgress } = {}) {
       }
     };
 
-    let gltf;
-    try {
-      gltf = await new Promise((resolve, reject) => {
-        let fallbackPct = 5;
-        loader.load(
-          glbUrl,
-          (loaded) => {
-            reportProgress(100);
-            resolve(loaded);
-          },
-          (xhr) => {
-            if (xhr && xhr.lengthComputable && xhr.total > 0) {
-              reportProgress((xhr.loaded / xhr.total) * 98);
-            } else {
-              fallbackPct = Math.min(94, fallbackPct + 4);
-              reportProgress(fallbackPct);
-            }
-          },
-          (err) => reject(err)
-        );
-      });
-    } finally {
-      // Release Draco WASM worker pool as soon as plaza decoding finishes
-      if (dracoLoader) {
-        dracoLoader.dispose();
-        dracoLoader = null;
-      }
-    }
+    const gltf = await new Promise((resolve, reject) => {
+      let fallbackPct = 5;
+      loader.load(
+        glbUrl,
+        (loaded) => {
+          reportProgress(100);
+          resolve(loaded);
+        },
+        (xhr) => {
+          if (xhr && xhr.lengthComputable && xhr.total > 0) {
+            reportProgress((xhr.loaded / xhr.total) * 98);
+          } else {
+            fallbackPct = Math.min(94, fallbackPct + 4);
+            reportProgress(fallbackPct);
+          }
+        },
+        (err) => reject(err)
+      );
+    });
 
     plazaRoot = gltf.scene || gltf.scenes?.[0];
     if (!plazaRoot) {
@@ -983,7 +992,8 @@ export function createPlazaScene({ canvas, onProgress } = {}) {
 
       // Architectural, ground, vegetation, statue & furniture meshes
       // Only enable castShadow on major vertical architecture, monuments & trees
-      const isNoShadowNode = chainNames.some((n) => NO_SHADOW_CASTER_RE.test(n));
+      const isFoliageNoShadow = chainNames.some((n) => FOLIAGE_NO_SHADOW_RE.test(n));
+      const isNoShadowNode = isFoliageNoShadow || chainNames.some((n) => NO_SHADOW_CASTER_RE.test(n));
       const hasOnlyNoShadowMaterials =
         materials.length > 0 &&
         materials.every((mat) => mat && NO_SHADOW_MATERIAL_RE.test(mat.name || ''));
@@ -1005,8 +1015,13 @@ export function createPlazaScene({ canvas, onProgress } = {}) {
           }
         }
       }
-      node.castShadow = shouldCastShadow;
-      node.receiveShadow = true;
+      if (isFoliageNoShadow) {
+        node.castShadow = false;
+        node.receiveShadow = false;
+      } else {
+        node.castShadow = shouldCastShadow;
+        node.receiveShadow = true;
+      }
 
       let hasLanternMaterial = false;
       const hasUvAttribute = Boolean(node.geometry?.attributes?.uv);
@@ -1045,12 +1060,19 @@ export function createPlazaScene({ canvas, onProgress } = {}) {
           mat.roughnessMap.needsUpdate = true;
         }
 
-        // Crisp double-sided alpha-cutout rendering for leafy tree canopies, fallen leaves & decals
-        if (/MAT_Arbol_Hojas_|MAT_Hojas_Caidas|MAT_Ikastola_Rotulo/i.test(matName)) {
+        // Crisp anti-aliased double-sided alpha-cutout rendering for leafy canopies, shrubs, fallen leaves & decals
+        if (/MAT_Arbol_Hojas_|MAT_Matorral_|MAT_Hojas_Caidas|MAT_Ikastola_Rotulo/i.test(matName)) {
           mat.side = THREE.DoubleSide;
-          mat.alphaTest = 0.45;
+          mat.alphaTest = 0.38;
           mat.transparent = false;
           mat.depthWrite = true;
+          if (renderer.capabilities.isWebGL2) {
+            mat.alphaToCoverage = true;
+          }
+          if (mat.map) {
+            mat.map.anisotropy = Math.min(8, maxAniso);
+            mat.map.needsUpdate = true;
+          }
           mat.needsUpdate = true;
         }
 
@@ -1301,6 +1323,15 @@ export function createPlazaScene({ canvas, onProgress } = {}) {
         const lerpAlpha = 1 - Math.exp(-safeDt * 4.5);
         applyVisualLerp(lerpAlpha);
       }
+      renderer.shadowMap.needsUpdate = true;
+      shadowUpdateAccum = 0;
+    } else if (renderer.shadowMap.enabled && !renderer.shadowMap.autoUpdate) {
+      // Smart ~20 Hz shadow map refresh during active gameplay (instead of 60 Hz)
+      shadowUpdateAccum += safeDt;
+      if (shadowUpdateAccum >= SHADOW_UPDATE_INTERVAL) {
+        shadowUpdateAccum = 0;
+        renderer.shadowMap.needsUpdate = true;
+      }
     }
 
     // Advance volumetric cloud drift, weather transitions & keep sky dome centered on camera
@@ -1384,8 +1415,8 @@ export function createPlazaScene({ canvas, onProgress } = {}) {
     renderer.dispose();
   }
 
-  // Apply initial daytime preset immediately
-  applyPresetTargets('day', true);
+  // Apply initial time-of-day preset immediately (single PMREM cubemap bake at boot)
+  applyPresetTargets(initMode, true);
 
   return {
     scene,

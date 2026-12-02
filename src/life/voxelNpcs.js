@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import './speechBubbles.css';
 
 const GREET_RADIUS = 4.2;
@@ -7,6 +8,58 @@ const GREET_RADIUS_SQ = GREET_RADIUS * GREET_RADIUS;
 const GREET_EXIT_RADIUS_SQ = (GREET_RADIUS + 0.7) * (GREET_RADIUS + 0.7);
 const WAVE_DURATION_SEC = 2.4;
 const TAU = Math.PI * 2;
+
+const ANIM_FULL_DIST_SQ = 22 * 22;
+const ANIM_CULL_DIST_SQ = 65 * 65;
+const ANIM_FAR_STEP_SEC = 0.05;
+
+function enableSafeFrustumCulling(node, scaleFactor = 2.2, minRadius = 1.8) {
+  if (!node.isMesh || !node.geometry) return;
+  if (!node.geometry.boundingSphere) {
+    node.geometry.computeBoundingSphere();
+  }
+  const baseSphere = node.geometry.boundingSphere;
+  if (baseSphere && Number.isFinite(baseSphere.radius)) {
+    if (!node.geometry.userData._expandedBoundingSphere) {
+      baseSphere.radius = Math.max(baseSphere.radius * scaleFactor, minRadius);
+      node.geometry.userData._expandedBoundingSphere = true;
+    }
+    if (node.isSkinnedMesh) {
+      node.boundingSphere = baseSphere.clone();
+    }
+    node.frustumCulled = true;
+  }
+}
+
+function stepNpcMixer(npc, dt, refPos) {
+  if (!npc.mixer) return;
+  if (!refPos) {
+    npc.mixer.update(dt);
+    return;
+  }
+  const pos = npc.group.position;
+  const dx = pos.x - refPos.x;
+  const dy = pos.y - refPos.y;
+  const dz = pos.z - refPos.z;
+  const distSq = dx * dx + dy * dy + dz * dz;
+
+  if (distSq > ANIM_CULL_DIST_SQ) {
+    npc.animAccum = 0;
+    return;
+  }
+  if (distSq <= ANIM_FULL_DIST_SQ) {
+    const step = dt + npc.animAccum;
+    npc.animAccum = 0;
+    npc.mixer.update(step);
+    return;
+  }
+  npc.animAccum += dt;
+  if (npc.animAccum >= ANIM_FAR_STEP_SEC) {
+    const step = npc.animAccum;
+    npc.animAccum = 0;
+    npc.mixer.update(step);
+  }
+}
 
 // Pre-allocated scratch vectors (zero per-frame allocations)
 const _headWorldPos = new THREE.Vector3();
@@ -393,7 +446,25 @@ export function createVoxelNpcs({ scene, camera, hudRoot }) {
     depthWrite: false,
   });
 
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath('./draco/');
+  let dracoDisposed = false;
+  let pendingLoads = CARTOON_NPC_SPECS.length;
+  const disposeDracoLoader = () => {
+    if (!dracoDisposed) {
+      dracoDisposed = true;
+      dracoLoader.dispose();
+    }
+  };
+  const onAssetSettled = () => {
+    pendingLoads--;
+    if (pendingLoads <= 0) {
+      disposeDracoLoader();
+    }
+  };
+
   const loader = new GLTFLoader();
+  loader.setDRACOLoader(dracoLoader);
   const npcs = [];
   let isHidden = false;
   let disposed = false;
@@ -443,12 +514,14 @@ export function createVoxelNpcs({ scene, camera, hudRoot }) {
       sitDuration: 14.0,
       sitCooldown: spec.initialSitCooldown ?? 12.0,
       loaded: false,
+      animAccum: 0,
     };
     npcs.push(npc);
 
     loader.load(
       spec.modelUrl,
       (gltf) => {
+        onAssetSettled();
         if (disposed) {
           disposeObjectSubtree(gltf?.scene);
           return;
@@ -459,7 +532,7 @@ export function createVoxelNpcs({ scene, camera, hudRoot }) {
         model.traverse((child) => {
           if (!child.isMesh) return;
           if (child.isSkinnedMesh) {
-            child.frustumCulled = false;
+            enableSafeFrustumCulling(child, 2.2, 1.8);
           }
           child.castShadow = true;
           child.receiveShadow = true;
@@ -509,6 +582,7 @@ export function createVoxelNpcs({ scene, camera, hudRoot }) {
       },
       undefined,
       (err) => {
+        onAssetSettled();
         console.warn(`[CartoonNPCs] Failed to load ${spec.modelUrl}:`, err);
       }
     );
@@ -595,7 +669,7 @@ export function createVoxelNpcs({ scene, camera, hudRoot }) {
     return false;
   }
 
-  function updateNpc(npc, dt, playerPos) {
+  function updateNpc(npc, dt, playerPos, refPos) {
     if (npc.sitCooldown > 0 && npc.sitState === 'patrol') {
       npc.sitCooldown = Math.max(0, npc.sitCooldown - dt);
     }
@@ -726,7 +800,7 @@ export function createVoxelNpcs({ scene, camera, hudRoot }) {
       if (npc.actions.sit) npc.actions.sit.setEffectiveWeight(npc.weights.sit);
 
       npc.headAnchor.position.y = npc.headAnchorY - 0.42 * npc.weights.sit;
-      npc.mixer.update(dt);
+      stepNpcMixer(npc, dt, refPos);
     }
   }
 
@@ -799,12 +873,14 @@ export function createVoxelNpcs({ scene, camera, hudRoot }) {
   function update(dt, state = {}) {
     if (disposed) return;
     const clampedDt = dt > 0.1 ? 0.1 : dt > 0 ? dt : 0;
+    const activeCam = state.camera || camera;
+    const refPos = activeCam?.position || state.playerPos || null;
     if (clampedDt > 0) {
       for (let i = 0; i < npcs.length; i++) {
-        updateNpc(npcs[i], clampedDt, state.playerPos);
+        updateNpc(npcs[i], clampedDt, state.playerPos, refPos);
       }
     }
-    updateBubbles(state.playerPos, state.camera, state.timeOfDay, state.weather);
+    updateBubbles(state.playerPos, activeCam, state.timeOfDay, state.weather);
   }
 
   function setHidden(hidden) {
@@ -822,6 +898,7 @@ export function createVoxelNpcs({ scene, camera, hudRoot }) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    disposeDracoLoader();
 
     for (let i = 0; i < npcs.length; i++) {
       const npc = npcs[i];

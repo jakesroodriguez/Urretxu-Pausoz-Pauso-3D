@@ -274,9 +274,9 @@ function applyPixelBiziaFilter(ctx, sourceCanvas, width, height) {
   ctx.restore();
 }
 
-function stampEditorialWatermark(ctx, { width, height, filter, timeLabel, weatherLabel, postalaMetrics }) {
+function stampEditorialWatermark(ctx, { width, height, filter, timeLabel, weatherLabel, postalaMetrics, sceneLabel }) {
   const minDim = Math.min(width, height);
-  const titleText = 'URRETXU · IPARRAGIRRE PLAZA';
+  const titleText = `URRETXU · ${sceneLabel || 'IPARRAGIRRE PLAZA'}`;
   const metaText = `${timeLabel} · ${weatherLabel}`;
 
   const titleSize = Math.max(11, Math.min(24, Math.round(minDim * 0.022)));
@@ -374,6 +374,7 @@ export function capturePlazaPhoto({
   filter = 'jatorrizkoa',
   timeOfDay = 'day',
   weather = 'clear',
+  sceneLabel = 'IPARRAGIRRE PLAZA',
 } = {}) {
   if (!renderer || typeof renderer.render !== 'function' || !renderer.domElement) {
     throw new Error('capturePlazaPhoto: baliozko Three.js renderer bat behar da.');
@@ -428,6 +429,7 @@ export function capturePlazaPhoto({
     timeLabel,
     weatherLabel,
     postalaMetrics,
+    sceneLabel,
   });
 
   const mimeType = 'image/png';

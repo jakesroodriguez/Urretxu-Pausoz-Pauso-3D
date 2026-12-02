@@ -1,7 +1,6 @@
 /* ==========================================================================
    Plaza Iparragirre 3D — Txori-bista (Drone Aerial Orbit Camera)
-   Apple iOS 26/27 Liquid Glass Floating Pill
-   Consumes shared --lg-* and --ui-* optical tokens from ../ui/tokens.css
+   Swiss Editorial Minimalist Action Bar — Zero Liquid Glass / Zero Blur
    ========================================================================== */
 
 .pdc-root {
@@ -35,22 +34,20 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: var(--ui-tap-min, 44px);
+  min-height: var(--ui-tap-min, 40px);
   max-width: calc(100vw - 32px - var(--sal, var(--safe-left, 0px)) - var(--sar, var(--safe-right, 0px)));
   padding: 0 18px;
   margin: 0;
-  border-radius: var(--ui-radius-pill, 9999px);
-  background-color: var(--lg-glass-bg);
-  background-image: var(--lg-glass-sheen);
-  backdrop-filter: var(--lg-blur);
-  -webkit-backdrop-filter: var(--lg-blur);
-  border: var(--ui-hairline, 1px) solid var(--lg-border);
-  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  border-radius: var(--ui-radius-sm, 2px);
+  background: var(--ui-surface-strong);
+  border: var(--ui-hairline, 1px) solid var(--ui-border-active);
+  box-shadow: var(--ui-shadow-md);
   color: var(--ui-text);
-  font-family: inherit;
-  font-size: var(--ui-text-sm);
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-xs);
   font-weight: 500;
-  letter-spacing: var(--ui-tracking-normal);
+  letter-spacing: var(--ui-tracking-eyebrow);
+  text-transform: uppercase;
   white-space: nowrap;
   cursor: pointer;
   outline: none;
@@ -58,54 +55,47 @@
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transform: translateX(-50%) translateY(10px) scale(0.96);
+  transform: translateX(-50%) translateY(8px);
   transition:
     opacity var(--ui-dur-base) var(--ui-ease),
     transform var(--ui-dur-base) var(--ui-ease),
     visibility var(--ui-dur-base),
-    background-color var(--ui-dur-release) var(--ui-ease-snappy),
-    border-color var(--ui-dur-release) var(--ui-ease-snappy),
-    box-shadow var(--ui-dur-release) var(--ui-ease-snappy);
+    background-color var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease;
 }
 
 .pdc-pill.is-visible {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transform: translateX(-50%) translateY(0) scale(1);
+  transform: translateX(-50%) translateY(0);
 }
 
 .pdc-pill:hover {
-  background-color: var(--lg-glass-bg-hover);
-  border-color: var(--lg-border-strong);
-  box-shadow: var(--lg-shadow), var(--lg-rim-lens);
-  transform: translateX(-50%) translateY(-1.5px) scale(1);
+  background: var(--ui-surface-inverted);
+  border-color: var(--ui-surface-inverted);
+  color: var(--ui-text-inverted);
 }
 
 .pdc-pill:active,
 .pdc-pill.is-pressed {
-  background-color: var(--lg-glass-bg-pressed);
-  border-color: var(--lg-border-strong);
-  transform: translateX(-50%) translateY(0) scale(0.975);
-  transition-duration: var(--ui-dur-fast);
-  transition-timing-function: var(--ui-ease-spring);
+  background: var(--ui-sandstone);
+  border-color: var(--ui-sandstone);
+  color: var(--ui-text-inverted);
+  transform: translateX(-50%) translateY(1px);
 }
 
 .pdc-pill:focus-visible {
-  box-shadow: var(--ui-focus-ring), var(--lg-shadow), var(--lg-rim-inset);
+  box-shadow: var(--ui-focus-ring), var(--ui-shadow-md);
 }
 
 .pdc-pill-icon {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   flex-shrink: 0;
-  color: var(--ui-text-secondary);
+  color: currentColor;
   pointer-events: none;
-  transition: color var(--ui-dur-fast) var(--ui-ease);
-}
-
-.pdc-pill:hover .pdc-pill-icon {
-  color: var(--ui-text);
 }
 
 .pdc-pill-label {

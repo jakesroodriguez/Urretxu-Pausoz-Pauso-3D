@@ -66,6 +66,57 @@ const PERCH_MIN_SEC = 5.5;
 const PERCH_MAX_SEC = 10.5;
 const TAU = Math.PI * 2;
 
+const ANIM_FULL_DIST_SQ = 22 * 22;
+const ANIM_CULL_DIST_SQ = 65 * 65;
+const ANIM_FAR_STEP_SEC = 0.05;
+
+function enableSafeFrustumCulling(node, scaleFactor = 2.5, minRadius = 1.8) {
+  if (!node.isMesh || !node.geometry) return;
+  if (!node.geometry.boundingSphere) {
+    node.geometry.computeBoundingSphere();
+  }
+  const baseSphere = node.geometry.boundingSphere;
+  if (baseSphere && Number.isFinite(baseSphere.radius)) {
+    if (!node.geometry.userData._expandedBoundingSphere) {
+      baseSphere.radius = Math.max(baseSphere.radius * scaleFactor, minRadius);
+      node.geometry.userData._expandedBoundingSphere = true;
+    }
+    if (node.isSkinnedMesh) {
+      node.boundingSphere = baseSphere.clone();
+    }
+    node.frustumCulled = true;
+  }
+}
+
+function stepPigeonMixer(p, dt, refPos) {
+  if (!p.mixer) return;
+  if (!refPos) {
+    p.mixer.update(dt);
+    return;
+  }
+  const dx = p.x - refPos.x;
+  const dy = p.y - refPos.y;
+  const dz = p.z - refPos.z;
+  const distSq = dx * dx + dy * dy + dz * dz;
+
+  if (distSq > ANIM_CULL_DIST_SQ) {
+    p.animAccum = 0;
+    return;
+  }
+  if (distSq <= ANIM_FULL_DIST_SQ) {
+    const step = dt + p.animAccum;
+    p.animAccum = 0;
+    p.mixer.update(step);
+    return;
+  }
+  p.animAccum += dt;
+  if (p.animAccum >= ANIM_FAR_STEP_SEC) {
+    const step = p.animAccum;
+    p.animAccum = 0;
+    p.mixer.update(step);
+  }
+}
+
 function clamp01(t) {
   return t < 0 ? 0 : t > 1 ? 1 : t;
 }
@@ -248,15 +299,22 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
   }
 
   // Load rigged Rock Pigeon GLB asynchronously with local Draco decoder
+  let dracoDisposed = false;
   const dracoLoader = new DRACOLoader();
   dracoLoader.setDecoderPath('./draco/');
+  const disposeDracoLoader = () => {
+    if (!dracoDisposed) {
+      dracoDisposed = true;
+      dracoLoader.dispose();
+    }
+  };
   const gltfLoader = new GLTFLoader();
   gltfLoader.setDRACOLoader(dracoLoader);
 
   gltfLoader.load(
     './models/pigeon.glb?v=1',
     (gltf) => {
-      dracoLoader.dispose();
+      disposeDracoLoader();
       if (disposed) return;
 
       const templateScene = gltf.scene;
@@ -267,7 +325,7 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
         if (!node.isMesh) return;
         node.castShadow = true;
         node.receiveShadow = false;
-        node.frustumCulled = false; // Skinned bounding boxes can lag behind soaring animation
+        enableSafeFrustumCulling(node, 2.5, 1.8);
       });
 
       for (let i = 0; i < FLOCK_COUNT; i++) {
@@ -281,7 +339,7 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
           if (!node.isMesh) return;
           node.castShadow = i < 8; // Keep shadow draw budget lean while grounding main plaza birds
           node.receiveShadow = false;
-          node.frustumCulled = false;
+          enableSafeFrustumCulling(node, 2.5, 1.8);
         });
 
         root.add(model);
@@ -344,6 +402,7 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
           wanderZ: spot.homeZ,
           wanderTimer: 1.2 + i * 0.55,
           pendingSpookDelay: -1,
+          animAccum: 0,
         };
 
         if (p.state === 'soaring') {
@@ -370,7 +429,7 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
     },
     undefined,
     (err) => {
-      dracoLoader.dispose();
+      disposeDracoLoader();
       console.warn('[PlazaPigeons] Failed to load ./models/pigeon.glb:', err);
     }
   );
@@ -380,6 +439,7 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
 
     const safeDt = dt > 0 && dt < 0.2 ? dt : 0.016;
     const playerPos = context.playerPos || null;
+    const refPos = context.camera?.position || playerPos || null;
     const isRunning = Boolean(context.isRunning);
     const timeOfDay = context.timeOfDay || 'sunset';
     const weather = context.weather || 'clear';
@@ -446,7 +506,7 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
 
     for (let i = 0; i < pigeons.length; i++) {
       const p = pigeons[i];
-      p.mixer.update(safeDt);
+      stepPigeonMixer(p, safeDt, refPos);
 
       if (p.state === 'pecking') {
         if (shelter) {
@@ -679,6 +739,7 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    disposeDracoLoader();
 
     if (group.parent) {
       group.parent.remove(group);

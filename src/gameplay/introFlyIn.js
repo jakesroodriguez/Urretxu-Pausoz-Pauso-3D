@@ -55,6 +55,7 @@ export function createIntroFlyIn({
   let smoothLatY = 0;
   let smoothRollBlur = 0;
   let smoothBlurStrength = 0;
+  let prevShadowAutoUpdate = null;
 
   const motionBlur = createFpvMotionBlur();
 
@@ -92,9 +93,15 @@ export function createIntroFlyIn({
   function setShadowFrozen(frozen) {
     if (!renderer?.shadowMap) return;
     if (frozen) {
+      if (prevShadowAutoUpdate === null) {
+        prevShadowAutoUpdate = renderer.shadowMap.autoUpdate;
+      }
       renderer.shadowMap.autoUpdate = false;
     } else {
-      renderer.shadowMap.autoUpdate = true;
+      if (prevShadowAutoUpdate !== null) {
+        renderer.shadowMap.autoUpdate = prevShadowAutoUpdate;
+        prevShadowAutoUpdate = null;
+      }
       renderer.shadowMap.needsUpdate = true;
     }
   }

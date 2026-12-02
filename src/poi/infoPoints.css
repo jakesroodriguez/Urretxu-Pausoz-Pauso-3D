@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Iparragirre Plaza 3D — Apple iOS 26/27 Liquid Glass POI & Heritage Sheet
-   Calibrated against sdegenaar/liquid_glass_widgets & ../ui/tokens.css
+   Iparragirre Plaza 3D — Swiss Editorial Minimalist POI & Heritage Sheet
+   Unified matte warm charcoal & ivory hairline system (Zero Liquid Glass / Zero Blur)
    ========================================================================== */
 
 .poi-root {
@@ -38,7 +38,7 @@
 
 /* ==========================================================================
    1. DESKTOP PROXIMITY PROMPT PILL (z-index: 26)
-   Floating crystalline Liquid Glass capsule with lifted-glass [E] keycap
+   Floating crystalline Swiss Minimalist capsule with lifted-glass [E] keycap
    Hidden on mobile portrait & coarse-pointer landscape (handled by thumb arc)
    ========================================================================== */
 .poi-prompt {
@@ -54,12 +54,9 @@
   max-width: calc(100vw - 32px - var(--sal, var(--safe-left, 0px)) - var(--sar, var(--safe-right, 0px)));
   padding: 7px 15px 7px 9px;
   border-radius: var(--ui-radius-pill);
-  background: var(--lg-glass-bg);
-  background-image: var(--lg-glass-sheen);
-  backdrop-filter: var(--lg-blur);
-  -webkit-backdrop-filter: var(--lg-blur);
-  border: var(--ui-hairline) solid var(--lg-border);
-  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  background: var(--ui-surface);
+  border: var(--ui-hairline) solid var(--ui-border);
+  box-shadow: var(--ui-shadow-md);
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
@@ -80,14 +77,14 @@
 }
 
 .poi-prompt:hover {
-  background-color: var(--lg-glass-bg-hover);
-  border-color: var(--lg-border-strong);
-  box-shadow: var(--lg-shadow), var(--lg-rim-lens);
+  background-color: var(--ui-surface-hover);
+  border-color: var(--ui-border-active);
+  box-shadow: var(--ui-shadow-md);
   transform: translateX(-50%) translateY(-1.5px);
 }
 
 .poi-prompt:active {
-  background-color: var(--lg-glass-bg-pressed);
+  background-color: var(--ui-surface-active);
   transform: translateX(-50%) translateY(0) scale(0.975);
   transition-duration: var(--ui-dur-release);
 }
@@ -103,9 +100,9 @@
   font-size: var(--ui-text-xs);
   font-weight: 600;
   color: var(--ui-text);
-  background: var(--lg-glass-lens);
-  border: var(--ui-hairline) solid var(--lg-border-strong);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  background: var(--ui-surface-active);
+  border: var(--ui-hairline) solid var(--ui-border-active);
+  box-shadow: var(--ui-shadow-sm);
   flex-shrink: 0;
 }
 
@@ -180,8 +177,6 @@
     calc(20px + var(--sab, var(--safe-bottom, 0px)))
     calc(20px + var(--sal, var(--safe-left, 0px)));
   background: var(--ui-backdrop-modal);
-  backdrop-filter: blur(10px) saturate(135%);
-  -webkit-backdrop-filter: blur(10px) saturate(135%);
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
@@ -205,12 +200,9 @@
   max-height: calc(100dvh - 40px - var(--sat, var(--safe-top, 0px)) - var(--sab, var(--safe-bottom, 0px)));
   overflow: hidden;
   border-radius: 28px;
-  background: var(--lg-glass-bg-sheet);
-  background-image: var(--lg-glass-sheen);
-  backdrop-filter: var(--lg-blur-heavy);
-  -webkit-backdrop-filter: var(--lg-blur-heavy);
-  border: var(--ui-hairline) solid var(--lg-border);
-  box-shadow: var(--lg-shadow-sheet), var(--lg-rim-inset);
+  background: var(--ui-surface-sheet);
+  border: var(--ui-hairline) solid var(--ui-border);
+  box-shadow: var(--ui-shadow-lg);
   transform: translateY(16px) scale(0.975);
   transition: transform var(--ui-dur-sheet) var(--ui-ease);
   user-select: text;
@@ -249,14 +241,14 @@
   flex-shrink: 0;
 }
 
-/* Topbar: iOS 27 GlassSegmentedControl Track + Circular Glass Close Button */
+/* Topbar: Swiss EditorialSegmentedControl Track + Circular Glass Close Button */
 .poi-modal-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--ui-space-3);
   padding: 14px 20px 12px;
-  border-bottom: var(--ui-hairline) solid var(--lg-border-subtle);
+  border-bottom: var(--ui-hairline) solid var(--ui-border-subtle);
   flex-shrink: 0;
 }
 
@@ -267,8 +259,8 @@
   min-width: 0;
   padding: 3.5px;
   border-radius: var(--ui-radius-pill);
-  background: var(--lg-solid-well);
-  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  background: var(--ui-surface-well);
+  border: var(--ui-hairline) solid var(--ui-border-subtle);
   box-shadow:
     inset 0 1px 2px rgba(0, 0, 0, 0.32),
     inset 0 -0.5px 0.5px rgba(255, 255, 255, 0.08);
@@ -306,7 +298,7 @@
 
 .poi-tab-btn:hover {
   color: var(--ui-text);
-  background: var(--lg-solid-tile);
+  background: var(--ui-surface-subtle);
 }
 
 .poi-tab-btn:active {
@@ -318,11 +310,9 @@
 .poi-tab-btn.is-active {
   color: var(--ui-text);
   font-weight: 600;
-  background: var(--lg-glass-lens);
-  border-color: var(--lg-border-strong);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
-  backdrop-filter: var(--lg-blur-lens);
-  -webkit-backdrop-filter: var(--lg-blur-lens);
+  background: var(--ui-surface-active);
+  border-color: var(--ui-border-active);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .poi-tab-index {
@@ -347,10 +337,9 @@
   align-items: center;
   justify-content: center;
   color: var(--ui-text-secondary);
-  background: var(--lg-solid-tile);
-  background-image: var(--lg-glass-sheen);
-  border: var(--ui-hairline) solid var(--lg-border);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-inset);
+  background: var(--ui-surface-subtle);
+  border: var(--ui-hairline) solid var(--ui-border);
+  box-shadow: var(--ui-shadow-sm);
   flex-shrink: 0;
   transition:
     background-color var(--ui-dur-fast) var(--ui-ease),
@@ -361,14 +350,14 @@
 }
 
 .poi-close-icon-btn:hover {
-  background-color: var(--lg-solid-tile-hover);
-  border-color: var(--lg-border-strong);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  background-color: var(--ui-surface-hover);
+  border-color: var(--ui-border-active);
+  box-shadow: var(--ui-shadow-sm);
   color: var(--ui-text);
 }
 
 .poi-close-icon-btn:active {
-  background-color: var(--lg-glass-bg-pressed);
+  background-color: var(--ui-surface-active);
   transform: scale(0.92);
   transition-duration: var(--ui-dur-release);
 }
@@ -393,7 +382,7 @@
 }
 
 .poi-modal-scroll::-webkit-scrollbar-thumb {
-  background: var(--lg-border);
+  background: var(--ui-border);
   border-radius: var(--ui-radius-pill);
 }
 
@@ -413,9 +402,9 @@
   justify-content: center;
   flex-shrink: 0;
   color: var(--ui-text);
-  background: var(--lg-glass-lens);
-  border: var(--ui-hairline) solid var(--lg-border-strong);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  background: var(--ui-surface-active);
+  border: var(--ui-hairline) solid var(--ui-border-active);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .poi-emblem svg {
@@ -436,7 +425,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: var(--ui-tracking-eyebrow);
-  color: var(--lg-accent-hover);
+  color: var(--ui-accent-hover);
   margin-bottom: 5px;
 }
 
@@ -444,7 +433,7 @@
   width: 14px;
   height: 1.5px;
   border-radius: var(--ui-radius-pill);
-  background: var(--lg-accent);
+  background: var(--ui-accent);
   flex-shrink: 0;
 }
 
@@ -470,9 +459,9 @@
   margin-top: 18px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  background: var(--lg-solid-card);
+  background: var(--ui-surface-solid);
   border-radius: var(--ui-radius-md);
-  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  border: var(--ui-hairline) solid var(--ui-border-subtle);
   box-shadow:
     inset 0 1px 0.5px rgba(255, 255, 255, 0.12),
     0 2px 10px rgba(0, 0, 0, 0.16);
@@ -488,7 +477,7 @@
 }
 
 .poi-fact-chip:not(:first-child) {
-  border-left: var(--ui-hairline) solid var(--lg-border-subtle);
+  border-left: var(--ui-hairline) solid var(--ui-border-subtle);
 }
 
 .poi-fact-label {
@@ -529,8 +518,8 @@
   margin-top: 18px;
   padding: 13px 15px 13px 19px;
   border-radius: 16px;
-  background: var(--lg-solid-tile);
-  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  background: var(--ui-surface-subtle);
+  border: var(--ui-hairline) solid var(--ui-border-subtle);
   box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.12);
 }
 
@@ -542,8 +531,8 @@
   left: 7px;
   width: 3px;
   border-radius: var(--ui-radius-pill);
-  background: var(--lg-accent);
-  box-shadow: 0 0 8px var(--lg-accent-soft);
+  background: var(--ui-accent);
+  box-shadow: 0 0 8px var(--ui-accent-soft);
 }
 
 .poi-callout-title {
@@ -551,7 +540,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: var(--ui-tracking-eyebrow);
-  color: var(--lg-accent-hover);
+  color: var(--ui-accent-hover);
   margin-bottom: 4px;
 }
 
@@ -562,10 +551,10 @@
   color: var(--ui-text-secondary);
 }
 
-/* Footer: Distance Readout + iOS 27 Liquid Glass "Itxi" Pill Button */
+/* Footer: Distance Readout + Swiss Editorial Matte "Itxi" Pill Button */
 .poi-footer {
   padding: 14px 22px 18px;
-  border-top: var(--ui-hairline) solid var(--lg-border-subtle);
+  border-top: var(--ui-hairline) solid var(--ui-border-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -582,7 +571,7 @@
 }
 
 .poi-distance-readout.is-near {
-  color: var(--lg-green);
+  color: var(--ui-green);
   font-weight: 600;
 }
 
@@ -598,10 +587,9 @@
   font-weight: 600;
   letter-spacing: var(--ui-tracking-normal);
   color: var(--ui-text);
-  background: var(--lg-accent);
-  background-image: var(--lg-glass-sheen);
+  background: var(--ui-accent);
   border: var(--ui-hairline) solid rgba(255, 255, 255, 0.34);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  box-shadow: var(--ui-shadow-sm);
   transition:
     background-color var(--ui-dur-fast) var(--ui-ease),
     border-color var(--ui-dur-fast) var(--ui-ease),
@@ -610,7 +598,7 @@
 }
 
 .poi-close-btn:hover {
-  background-color: var(--lg-accent-hover);
+  background-color: var(--ui-accent-hover);
   border-color: rgba(255, 255, 255, 0.48);
   transform: translateY(-0.5px);
 }
@@ -735,7 +723,7 @@
 
   .poi-fact-chip:not(:first-child) {
     border-left: none;
-    border-top: var(--ui-hairline) solid var(--lg-border-subtle);
+    border-top: var(--ui-hairline) solid var(--ui-border-subtle);
   }
 
   .poi-fact-value {
@@ -831,11 +819,11 @@
   }
 
   .poi-fact-chip:nth-child(2n) {
-    border-left: var(--ui-hairline) solid var(--lg-border-subtle);
+    border-left: var(--ui-hairline) solid var(--ui-border-subtle);
   }
 
   .poi-fact-chip:nth-child(n + 3) {
-    border-top: var(--ui-hairline) solid var(--lg-border-subtle);
+    border-top: var(--ui-hairline) solid var(--ui-border-subtle);
     grid-column: 1 / -1;
   }
 

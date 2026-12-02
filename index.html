@@ -10,9 +10,24 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Cormorant+Garamond:ital,wght@1,400;1,500;1,600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap"
-      rel="stylesheet"
     />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Cormorant+Garamond:ital,wght@1,400;1,500;1,600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Cormorant+Garamond:ital,wght@1,400;1,500;1,600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap"
+      />
+    </noscript>
+    <link rel="preload" href="./draco/draco_decoder.wasm" as="fetch" crossorigin />
+    <link rel="preload" href="./draco/draco_wasm_wrapper.js" as="script" />
     <style>
       *,
       *::before,
@@ -52,19 +67,11 @@
         pointer-events: none;
         z-index: auto;
       }
-
-      #hand-overlay-root {
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-        z-index: 75;
-      }
     </style>
   </head>
   <body>
     <canvas id="plaza-canvas"></canvas>
     <div id="hud-root"></div>
-    <div id="hand-overlay-root"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

@@ -1,6 +1,6 @@
 /* ==========================================================================
    Plaza Iparragirre 3D — Urrezko Doinuen Bilaketa (Music Hunt)
-   Apple iOS 26/27 Liquid Glass UI using shared tokens from ../ui/tokens.css
+   Swiss Editorial Minimalist UI using shared tokens from ../ui/tokens.css
    ========================================================================== */
 
 .mh-root {
@@ -59,12 +59,9 @@
   height: 36px;
   padding: 0 13px;
   border-radius: var(--ui-radius-pill);
-  background-color: var(--lg-glass-bg);
-  background-image: var(--lg-glass-sheen);
-  backdrop-filter: var(--lg-blur);
-  -webkit-backdrop-filter: var(--lg-blur);
-  border: var(--ui-hairline) solid var(--lg-border);
-  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  background-color: var(--ui-surface);
+  border: var(--ui-hairline) solid var(--ui-border);
+  box-shadow: var(--ui-shadow-md);
   color: var(--ui-text);
   font-size: var(--ui-text-sm);
   font-weight: 600;
@@ -79,30 +76,28 @@
 }
 
 .mh-pill:hover {
-  background-color: var(--lg-glass-bg-hover);
-  border-color: var(--lg-border-strong);
+  background-color: var(--ui-surface-hover);
+  border-color: var(--ui-border-active);
 }
 
 .mh-pill:active,
 .mh-pill.is-pressed {
-  background-color: var(--lg-glass-bg-pressed);
-  border-color: var(--lg-border-strong);
+  background-color: var(--ui-surface-active);
+  border-color: var(--ui-border-active);
   transform: scale(1.04);
   transition-duration: var(--ui-dur-fast);
 }
 
 .mh-pill.is-open {
-  background-color: var(--lg-glass-bg-strong);
-  background-image: var(--lg-glass-lens);
-  border-color: var(--lg-border-strong);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  background-color: var(--ui-surface-strong);
+  border-color: var(--ui-border-active);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .mh-pill.is-complete {
   border-color: rgba(255, 214, 10, 0.62);
   box-shadow:
-    0 8px 24px rgba(255, 214, 10, 0.2),
-    var(--lg-rim-lens);
+    0 8px 24px rgba(255, 214, 10, 0.2);
 }
 
 .mh-pill.is-bump {
@@ -147,7 +142,7 @@
 }
 
 .mh-pill-dot.is-found {
-  background: var(--lg-amber);
+  background: var(--ui-amber);
   box-shadow: 0 0 6px rgba(255, 214, 10, 0.72);
   transform: scale(1.15);
 }
@@ -171,12 +166,9 @@
   width: min(276px, calc(100vw - var(--ui-edge-left) - var(--ui-edge-right)));
   padding: 12px;
   border-radius: var(--ui-radius-md);
-  background-color: var(--lg-glass-bg-strong);
-  background-image: var(--lg-glass-sheen);
-  backdrop-filter: var(--lg-blur-heavy);
-  -webkit-backdrop-filter: var(--lg-blur-heavy);
-  border: var(--ui-hairline) solid var(--lg-border);
-  box-shadow: var(--lg-shadow-sheet), var(--lg-rim-inset);
+  background-color: var(--ui-surface-strong);
+  border: var(--ui-hairline) solid var(--ui-border);
+  box-shadow: var(--ui-shadow-lg);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -221,14 +213,14 @@
   font-variant-numeric: tabular-nums;
   padding: 2px 8px;
   border-radius: var(--ui-radius-pill);
-  color: var(--lg-amber);
+  color: var(--ui-amber);
   background: rgba(255, 214, 10, 0.14);
   border: var(--ui-hairline) solid rgba(255, 214, 10, 0.34);
   white-space: nowrap;
 }
 
 .mh-pop-badge.is-complete {
-  color: var(--lg-green);
+  color: var(--ui-green);
   background: rgba(52, 199, 89, 0.16);
   border-color: rgba(52, 199, 89, 0.4);
 }
@@ -245,8 +237,8 @@
   margin: 0;
   padding: 4px;
   border-radius: var(--ui-radius-sm);
-  background: var(--lg-solid-well);
-  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  background: var(--ui-surface-well);
+  border: var(--ui-hairline) solid var(--ui-border-subtle);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -282,12 +274,12 @@
   font-weight: 700;
   color: var(--ui-text-muted);
   background: rgba(255, 255, 255, 0.07);
-  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  border: var(--ui-hairline) solid var(--ui-border-subtle);
 }
 
 .mh-spot-item.is-found .mh-spot-check {
   color: #111216;
-  background: var(--lg-amber);
+  background: var(--ui-amber);
   border-color: rgba(255, 255, 255, 0.5);
   box-shadow: 0 0 8px rgba(255, 214, 10, 0.45);
 }
@@ -313,10 +305,9 @@
   font-size: var(--ui-text-xs);
   font-weight: 600;
   color: var(--ui-text);
-  background: var(--lg-solid-tile);
-  background-image: var(--lg-glass-sheen);
-  border: var(--ui-hairline) solid var(--lg-border);
-  box-shadow: var(--lg-rim-inset);
+  background: var(--ui-surface-subtle);
+  border: var(--ui-hairline) solid var(--ui-border);
+  box-shadow: var(--ui-shadow-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -328,8 +319,8 @@
 }
 
 .mh-pop-btn:hover {
-  background-color: var(--lg-solid-tile-hover);
-  border-color: var(--lg-border-strong);
+  background-color: var(--ui-surface-hover);
+  border-color: var(--ui-border-active);
 }
 
 .mh-pop-btn:active {
@@ -361,12 +352,9 @@
   transform: translateX(-50%) translateY(-8px);
   padding: 8px 16px;
   border-radius: var(--ui-radius-pill);
-  background-color: var(--lg-glass-bg-strong);
-  background-image: var(--lg-glass-sheen);
-  backdrop-filter: var(--lg-blur);
-  -webkit-backdrop-filter: var(--lg-blur);
+  background-color: var(--ui-surface-strong);
   border: var(--ui-hairline) solid rgba(255, 214, 10, 0.45);
-  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  box-shadow: var(--ui-shadow-md);
   color: var(--ui-text);
   font-size: var(--ui-text-sm);
   font-weight: 500;
@@ -392,8 +380,7 @@
 .mh-banner.is-complete {
   border-color: rgba(255, 214, 10, 0.72);
   box-shadow:
-    0 12px 32px rgba(255, 214, 10, 0.25),
-    var(--lg-rim-lens);
+    0 12px 32px rgba(255, 214, 10, 0.25);
 }
 
 /* ==========================================================================

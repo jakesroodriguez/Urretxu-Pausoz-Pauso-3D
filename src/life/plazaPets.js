@@ -16,6 +16,56 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
  */
 
 const TAU = Math.PI * 2;
+const ANIM_FULL_DIST_SQ = 22 * 22;
+const ANIM_CULL_DIST_SQ = 65 * 65;
+const ANIM_FAR_STEP_SEC = 0.05;
+
+function enableSafeFrustumCulling(node, scaleFactor = 2.4, minRadius = 1.5) {
+  if (!node.isMesh || !node.geometry) return;
+  if (!node.geometry.boundingSphere) {
+    node.geometry.computeBoundingSphere();
+  }
+  const baseSphere = node.geometry.boundingSphere;
+  if (baseSphere && Number.isFinite(baseSphere.radius)) {
+    if (!node.geometry.userData._expandedBoundingSphere) {
+      baseSphere.radius = Math.max(baseSphere.radius * scaleFactor, minRadius);
+      node.geometry.userData._expandedBoundingSphere = true;
+    }
+    if (node.isSkinnedMesh) {
+      node.boundingSphere = baseSphere.clone();
+    }
+    node.frustumCulled = true;
+  }
+}
+
+function stepPetMixer(actor, dt, refPos) {
+  if (!actor.mixer) return;
+  if (!refPos) {
+    actor.mixer.update(dt);
+    return;
+  }
+  const dx = actor.x - refPos.x;
+  const dy = 0 - refPos.y;
+  const dz = actor.z - refPos.z;
+  const distSq = dx * dx + dy * dy + dz * dz;
+
+  if (distSq > ANIM_CULL_DIST_SQ) {
+    actor.animAccum = 0;
+    return;
+  }
+  if (distSq <= ANIM_FULL_DIST_SQ) {
+    const step = dt + actor.animAccum;
+    actor.animAccum = 0;
+    actor.mixer.update(step);
+    return;
+  }
+  actor.animAccum += dt;
+  if (actor.animAccum >= ANIM_FAR_STEP_SEC) {
+    const step = actor.animAccum;
+    actor.animAccum = 0;
+    actor.mixer.update(step);
+  }
+}
 
 function shortestAngleDiff(current, target) {
   let diff = (target - current) % TAU;
@@ -70,7 +120,7 @@ function prepareSkinnedModel(sceneObj, { tintHex = null, hideLod1 = false } = {}
     }
     node.castShadow = true;
     node.receiveShadow = false;
-    node.frustumCulled = false;
+    enableSafeFrustumCulling(node, 2.4, 1.5);
 
     if (tintHex !== null && node.material) {
       const applyTint = (m) => {
@@ -232,6 +282,21 @@ export function createPlazaPets({ scene } = {}) {
 
   const dracoLoader = new DRACOLoader();
   dracoLoader.setDecoderPath('./draco/');
+  let dracoDisposed = false;
+  let pendingLoads = DOG_CONFIGS.length + 1;
+  const disposeDracoLoader = () => {
+    if (!dracoDisposed) {
+      dracoDisposed = true;
+      dracoLoader.dispose();
+    }
+  };
+  const onAssetSettled = () => {
+    pendingLoads--;
+    if (pendingLoads <= 0) {
+      disposeDracoLoader();
+    }
+  };
+
   const loader = new GLTFLoader();
   loader.setDRACOLoader(dracoLoader);
 
@@ -241,6 +306,7 @@ export function createPlazaPets({ scene } = {}) {
     loader.load(
       cfg.url,
       (gltf) => {
+        onAssetSettled();
         if (disposed) return;
         const model = gltf.scene;
         prepareSkinnedModel(model, {}, disposables);
@@ -280,12 +346,16 @@ export function createPlazaPets({ scene } = {}) {
           walkSpeed: cfg.walkSpeed,
           state: 'walk', // 'walk' | 'sniff' | 'greet'
           stateTimer: 0,
+          animAccum: 0,
         };
         playClip(dog, ['AnimalArmature|Walk', 'Walk'], 0.01, 1.05);
         dogs.push(dog);
       },
       undefined,
-      (err) => console.warn(`[PlazaPets] Failed to load ${cfg.url}:`, err)
+      (err) => {
+        onAssetSettled();
+        console.warn(`[PlazaPets] Failed to load ${cfg.url}:`, err);
+      }
     );
   }
 
@@ -293,6 +363,7 @@ export function createPlazaPets({ scene } = {}) {
   loader.load(
     './models/cat_lowpoly.glb?v=1',
     (gltf) => {
+      onAssetSettled();
       if (disposed) return;
       const templateScene = gltf.scene;
       const clips = gltf.animations || [];
@@ -337,6 +408,7 @@ export function createPlazaPets({ scene } = {}) {
           walkSpeed: cfg.walkSpeed,
           state: cfg.initialState, // 'lounge' | 'sit' | 'walk' | 'greet'
           stateTimer: 9.0 + cIdx * 3.5,
+          animAccum: 0,
         };
 
         if (cat.state === 'lounge') {
@@ -348,11 +420,14 @@ export function createPlazaPets({ scene } = {}) {
       }
     },
     undefined,
-    (err) => console.warn('[PlazaPets] Failed to load ./models/cat_lowpoly.glb:', err)
+    (err) => {
+      onAssetSettled();
+      console.warn('[PlazaPets] Failed to load ./models/cat_lowpoly.glb:', err);
+    }
   );
 
-  function updateDog(dog, dt, playerPos) {
-    dog.mixer.update(dt);
+  function updateDog(dog, dt, playerPos, refPos) {
+    stepPetMixer(dog, dt, refPos);
     const hasPlayer = playerPos && typeof playerPos.x === 'number';
     const distToPlayer = hasPlayer
       ? Math.hypot(playerPos.x - dog.x, playerPos.z - dog.z)
@@ -403,8 +478,8 @@ export function createPlazaPets({ scene } = {}) {
     dog.root.rotation.y = dog.yaw;
   }
 
-  function updateCat(cat, dt, playerPos) {
-    cat.mixer.update(dt);
+  function updateCat(cat, dt, playerPos, refPos) {
+    stepPetMixer(cat, dt, refPos);
     const hasPlayer = playerPos && typeof playerPos.x === 'number';
     const distToPlayer = hasPlayer
       ? Math.hypot(playerPos.x - cat.x, playerPos.z - cat.z)
@@ -470,17 +545,18 @@ export function createPlazaPets({ scene } = {}) {
       if (disposed) return;
       const safeDt = dt > 0 && dt < 0.2 ? dt : 0.016;
       const playerPos = context.playerPos || null;
+      const refPos = context.camera?.position || playerPos || null;
       for (let i = 0; i < dogs.length; i++) {
-        updateDog(dogs[i], safeDt, playerPos);
+        updateDog(dogs[i], safeDt, playerPos, refPos);
       }
       for (let i = 0; i < cats.length; i++) {
-        updateCat(cats[i], safeDt, playerPos);
+        updateCat(cats[i], safeDt, playerPos, refPos);
       }
     },
     dispose() {
       if (disposed) return;
       disposed = true;
-      dracoLoader.dispose();
+      disposeDracoLoader();
       for (const d of dogs) d.mixer.stopAllAction();
       for (const c of cats) c.mixer.stopAllAction();
       for (const r of disposables) r.dispose?.();

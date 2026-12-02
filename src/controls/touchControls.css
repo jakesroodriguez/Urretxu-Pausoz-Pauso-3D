@@ -1,7 +1,7 @@
 /* ==========================================================================
    Plaza Iparragirre 3D — Ukipen-kontrolak (Mobile Touch Controls)
-   Apple iOS 26/27 Liquid Glass Controls (sdegenaar/liquid_glass_widgets)
-   Consumes shared --lg-* and --ui-* optical tokens from src/ui/tokens.css
+   Swiss Editorial Minimalist Controls (Zero Liquid Glass / Zero Blur)
+   Consumes shared --ui-* minimalist tokens from src/ui/tokens.css
    ========================================================================== */
 
 .ptc-root {
@@ -80,8 +80,8 @@
 
 /* ==========================================================================
    2. FLOATING DYNAMIC LEFT-THUMB LIQUID GLASS JOYSTICK (z-index: 18)
-   Untouched: crystalline 88px translucent Liquid Glass halo + lens center dot
-   Active: 112px Liquid Glass ring snaps centered on thumb (>= 64px from edges)
+   Untouched: crystalline 88px translucent Swiss Minimalist halo + lens center dot
+   Active: 112px Swiss Minimalist ring snaps centered on thumb (>= 64px from edges)
    ========================================================================== */
 .ptc-joystick-zone {
   position: fixed;
@@ -110,7 +110,7 @@
   pointer-events: none;
 }
 
-/* Translucent Liquid Glass ring — glides cleanly between anchor and thumb */
+/* Translucent Swiss Minimalist ring — glides cleanly between anchor and thumb */
 .ptc-joystick-base {
   position: absolute;
   left: 50%;
@@ -125,13 +125,11 @@
   justify-content: center;
   pointer-events: none;
 
-  /* Understated crystalline Liquid Glass resting halo */
+  /* Understated crystalline Swiss Minimalist resting halo */
   background-color: rgba(255, 255, 255, 0.06);
   background-image: none;
-  backdrop-filter: blur(12px) saturate(160%);
-  -webkit-backdrop-filter: blur(12px) saturate(160%);
   border: var(--ui-hairline) solid rgba(255, 255, 255, 0.24);
-  box-shadow: var(--lg-rim-inset);
+  box-shadow: var(--ui-shadow-sm);
   opacity: 0.52;
   will-change: transform, opacity;
   transform: translate3d(0, 0, 0) scale(var(--ptc-joy-rest-scale));
@@ -154,14 +152,11 @@
   pointer-events: none;
 }
 
-/* Active thumb touch: brightens smoothly into full iOS 27 Liquid Glass */
+/* Active thumb touch: brightens smoothly into full Swiss Editorial Matte */
 .ptc-joystick-base.is-active {
-  background-color: var(--lg-glass-bg);
-  background-image: var(--lg-glass-sheen);
-  backdrop-filter: var(--lg-blur);
-  -webkit-backdrop-filter: var(--lg-blur);
-  border-color: var(--lg-border-strong);
-  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  background-color: var(--ui-surface);
+  border-color: var(--ui-border-active);
+  box-shadow: var(--ui-shadow-md);
   opacity: 1;
   transition:
     transform 95ms var(--ui-ease-snappy),
@@ -173,11 +168,10 @@
 
 /* Outer auto-sprint or toggled Korrika: crisp iOS blue optical rim accent */
 .ptc-joystick-base.is-sprinting {
-  border-color: var(--lg-border-accent, var(--ui-border-accent));
+  border-color: var(--ui-border-accent));
   box-shadow:
-    var(--lg-shadow),
-    var(--lg-rim-inset),
-    0 0 0 1px rgba(10, 132, 255, 0.32);
+    var(--ui-shadow-md),
+    0 0 0 1px rgba(200, 157, 102, 0.32);
 }
 
 /* Subtle 4 cardinal optical hairline tick marks */
@@ -225,21 +219,19 @@
 }
 
 .ptc-joystick-base.is-sprinting .ptc-joy-tick {
-  background: var(--lg-accent);
+  background: var(--ui-accent);
 }
 
-/* Lifted refractive Liquid Glass lens orb (shrinks cleanly when resting) */
+/* Lifted refractive Swiss Minimalist lens orb (shrinks cleanly when resting) */
 .ptc-joystick-knob {
   position: relative;
   z-index: 2;
   width: var(--ptc-knob-size);
   height: var(--ptc-knob-size);
   border-radius: 50%;
-  background: var(--lg-glass-lens);
-  backdrop-filter: var(--lg-blur-lens);
-  -webkit-backdrop-filter: var(--lg-blur-lens);
+  background: var(--ui-surface-active);
   border: var(--ui-hairline) solid rgba(255, 255, 255, 0.56);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  box-shadow: var(--ui-shadow-sm);
   pointer-events: none;
   will-change: transform;
   scale: 1;
@@ -280,8 +272,7 @@
   border-color: rgba(255, 255, 255, 0.68);
   box-shadow:
     0 6px 18px rgba(0, 0, 0, 0.28),
-    0 2px 6px rgba(0, 0, 0, 0.16),
-    var(--lg-rim-lens);
+    0 2px 6px rgba(0, 0, 0, 0.16);
   transition:
     scale var(--ui-dur-fast) var(--ui-ease-spring),
     border-color var(--ui-dur-fast) var(--ui-ease),
@@ -290,11 +281,10 @@
 
 /* Crisp iOS blue rim accent on thumb lens when auto-sprinting at outer ring */
 .ptc-joystick-base.is-sprinting .ptc-joystick-knob {
-  border-color: var(--lg-border-accent, var(--ui-border-accent));
+  border-color: var(--ui-border-accent));
   box-shadow:
-    var(--lg-shadow-lens),
-    var(--lg-rim-lens),
-    0 0 0 1px rgba(10, 132, 255, 0.48);
+    var(--ui-shadow-sm),
+    0 0 0 1px rgba(200, 157, 102, 0.48);
 }
 
 /* ==========================================================================
@@ -331,19 +321,16 @@
   pointer-events: none;
 }
 
-/* Shared iOS 27 GlassButton / GlassIconButton translucent platter */
+/* Shared Swiss EditorialButton / GlassIconButton translucent platter */
 .ptc-btn {
   position: relative;
   appearance: none;
   -webkit-appearance: none;
   font-family: var(--ui-font-sans);
   color: var(--ui-text);
-  background-color: var(--lg-glass-bg);
-  background-image: var(--lg-glass-sheen);
-  backdrop-filter: var(--lg-blur);
-  -webkit-backdrop-filter: var(--lg-blur);
-  border: var(--ui-hairline) solid var(--lg-border);
-  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  background-color: var(--ui-surface);
+  border: var(--ui-hairline) solid var(--ui-border);
+  box-shadow: var(--ui-shadow-md);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -372,15 +359,15 @@
 }
 
 .ptc-btn:focus-visible {
-  box-shadow: var(--ui-focus-ring), var(--lg-shadow), var(--lg-rim-inset);
+  box-shadow: var(--ui-focus-ring), var(--ui-shadow-md);
 }
 
 /* GlassDefaults 150ms ambient lift brightening on press */
 .ptc-btn.is-pressed,
 .ptc-btn:active {
-  background-color: var(--lg-glass-bg-pressed);
-  border-color: var(--lg-border-strong);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  background-color: var(--ui-surface-active);
+  border-color: var(--ui-border-active);
+  box-shadow: var(--ui-shadow-sm);
   transform: scale(0.95);
   transition:
     transform var(--ui-dur-fast) var(--ui-ease),
@@ -411,10 +398,8 @@
     rgba(255, 255, 255, 0.02) 64%,
     rgba(255, 255, 255, 0.16) 100%
   );
-  backdrop-filter: var(--lg-blur);
-  -webkit-backdrop-filter: var(--lg-blur);
   border: var(--ui-hairline) solid rgba(255, 238, 186, 0.54);
-  box-shadow: var(--lg-shadow), var(--lg-rim-lens);
+  box-shadow: var(--ui-shadow-md);
   color: var(--ui-text);
   font-size: var(--ui-text-sm);
   font-weight: 580;
@@ -452,9 +437,9 @@
 .ptc-btn-poi.is-visible:active {
   scale: 0.95;
   transform: translate3d(0, 0, 0) scale(1);
-  background-color: var(--lg-glass-bg-pressed);
+  background-color: var(--ui-surface-active);
   border-color: rgba(255, 245, 208, 0.76);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  box-shadow: var(--ui-shadow-sm);
   transition:
     scale var(--ui-dur-fast) var(--ui-ease),
     background-color var(--ui-dur-fast) var(--ui-ease),
@@ -472,7 +457,7 @@
   background: rgba(255, 214, 10, 0.22);
   border: var(--ui-hairline) solid rgba(255, 232, 152, 0.56);
   box-shadow: inset 0 1px 0.75px rgba(255, 255, 255, 0.45);
-  color: var(--lg-amber);
+  color: var(--ui-amber);
   flex-shrink: 0;
 }
 
@@ -506,9 +491,9 @@
 }
 
 .ptc-btn-camera.is-third {
-  background-color: var(--lg-glass-bg-hover);
-  border-color: var(--lg-border-strong);
-  box-shadow: var(--lg-shadow), var(--lg-rim-lens);
+  background-color: var(--ui-surface-hover);
+  border-color: var(--ui-border-active);
+  box-shadow: var(--ui-shadow-md);
 }
 
 .ptc-btn-camera.is-third .ptc-cam-mode {
@@ -530,22 +515,21 @@
 }
 
 .ptc-btn-sprint.is-active {
-  background-color: rgba(10, 132, 255, 0.78);
-  background-image: var(--lg-glass-sheen);
+  background-color: rgba(200, 157, 102, 0.78);
   border-color: rgba(255, 255, 255, 0.45);
   color: #ffffff;
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .ptc-btn-sprint.is-active.is-pressed,
 .ptc-btn-sprint.is-active:active {
   background-color: rgba(41, 151, 255, 0.88);
   border-color: rgba(255, 255, 255, 0.62);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  box-shadow: var(--ui-shadow-sm);
   transform: scale(0.95);
 }
 
-/* ---- Jauzi (Primary Circular iOS 27 GlassButton Platter — 56x56px) ---- */
+/* ---- Jauzi (Primary Circular Swiss EditorialButton Platter — 56x56px) ---- */
 .ptc-btn-jump {
   width: 56px;
   height: 56px;
@@ -555,10 +539,9 @@
   border-radius: 50%;
   flex-direction: column;
   gap: 2px;
-  background-color: var(--lg-glass-bg);
-  background-image: var(--lg-glass-sheen);
-  border: var(--ui-hairline) solid var(--lg-border-strong);
-  box-shadow: var(--lg-shadow), var(--lg-rim-lens);
+  background-color: var(--ui-surface);
+  border: var(--ui-hairline) solid var(--ui-border-active);
+  box-shadow: var(--ui-shadow-md);
 }
 
 /* Subtle paraxial inner glass meniscus ring */
@@ -587,9 +570,9 @@
 .ptc-btn-jump.is-pressed,
 .ptc-btn-jump:active {
   transform: scale(0.95);
-  background-color: var(--lg-glass-bg-pressed);
+  background-color: var(--ui-surface-active);
   border-color: rgba(255, 255, 255, 0.56);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .ptc-btn-jump.is-pressed .ptc-btn-jump-label,

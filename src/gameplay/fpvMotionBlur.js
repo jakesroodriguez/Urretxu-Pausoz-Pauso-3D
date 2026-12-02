@@ -144,8 +144,8 @@ export function createFpvMotionBlur() {
 
   function ensureTarget(renderer) {
     renderer.getDrawingBufferSize(drawingSize);
-    // Slightly leaner 0.85x internal RT scale during fast blurred motion = ~28% fewer fragment pixels & locked 60 FPS!
-    const scale = 0.85;
+    // Full native resolution + 4x hardware MSAA (WebGL2) for razor-sharp FPV intro dive
+    const scale = 1.0;
     const w = Math.max(1, Math.floor(drawingSize.x * scale));
     const h = Math.max(1, Math.floor(drawingSize.y * scale));
 
@@ -168,6 +168,7 @@ export function createFpvMotionBlur() {
       type: supportsHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
       depthBuffer: true,
       stencilBuffer: false,
+      samples: isWebGL2 ? 4 : 0,
     });
     renderTarget.texture.generateMipmaps = false;
     rtWidth = w;

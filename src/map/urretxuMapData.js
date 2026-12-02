@@ -63,6 +63,22 @@ export const URRETXU_PINS = [
       { value: '3D · 1:1', label: 'plaza osoa esploratzeko erabilgarri' },
     ],
   },
+  {
+    id: 'santa-barbara',
+    regionId: 'santa-barbara',
+    navLabel: 'SANTA BÁRBARA',
+    name: 'SANTA BÁRBARA',
+    shortLabel: 'SANTA BÁRBARA',
+    description:
+      'Santa Barbara baseliza historikoa, merendalekua parrillarekin, haur-parke berritua, 22 m-ko tirolina eta 5 metroko eserleku erraldoia, 3D ibilaldi osoan esploratzeko prest.',
+    available: true,
+    sceneId: 'santa-barbara',
+    stats: [
+      { value: '560 m', label: 'baselizaren eta miradorearen garaiera' },
+      { value: '5,00 m', label: 'Douglas pinuzko eserleku erraldoia' },
+      { value: '3D · 1:1', label: 'baseliza eta eserlekua esploratzeko prest' },
+    ],
+  },
 ];
 
 export const URRETXU_SECTOR_DETAILS = {
@@ -97,12 +113,12 @@ export const URRETXU_SECTOR_DETAILS = {
     navLabel: 'SANTA BÁRBARA',
     title: 'SANTA BÁRBARA',
     description:
-      'Baselizaren inguruko atsedenleku eta zelai berdeak, baserriz eta pagadiz inguratuta. Herrigunetik minutu gutxira dagoen natur gune kuttuna.',
-    pinId: null,
+      'Santa Barbara baseliza historikoa, merendalekua parrillarekin, haur-parke berritua, 22 m-ko tirolina eta 5 metroko eserleku erraldoia, 3D ibilaldi osoan esploratzeko prest.',
+    pinId: 'santa-barbara',
     stats: [
-      { value: '560 m', label: 'baselizaren eta belardien garaiera' },
-      { value: '1,8 km', label: 'Iparragirre plazatik dagoen distantzia' },
-      { value: 'Laster', label: 'hurrengo 3D kokapenen artean' },
+      { value: '560 m', label: 'baselizaren eta miradorearen garaiera' },
+      { value: '5,00 m', label: 'Douglas pinuzko eserleku erraldoia' },
+      { value: '3D · 1:1', label: 'baseliza eta eserlekua esploratzeko prest' },
     ],
   },
   labeaga: {

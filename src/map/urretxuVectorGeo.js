@@ -9,6 +9,7 @@ export const URRETXU_OUTLINE_PATH = "M 66.6 447.3 L 70.3 482.1 L 132.2 488.1 L 1
 
 export const IPARRAGIRRE_PLAZA_POINT = { x: 510.0, y: 391.1 };
 export const PAGOETA_PLAZA_POINT = { x: 185.3, y: 398.8 };
+export const SANTA_BARBARA_POINT = { x: 375.4, y: 331.6 };
 
 export const URRETXU_REGIONS = [
   {

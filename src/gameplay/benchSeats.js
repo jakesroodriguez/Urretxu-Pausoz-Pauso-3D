@@ -114,6 +114,26 @@ const WALL_BENCH = {
   faceYaw: -Math.PI / 2, // Facing +X toward the sunset plaza & Town Hall
 };
 
+// Santa Barbara Giant Bench (5.00 m x 0.87 m, seatTopY = -0.60 + 1.20 = +0.60 m in Three.js Y-up)
+// Center in Three.js: (-1.50, -0.60, +25.50), Blender rotZ = -12 deg ->
+// Longitudinal axis in Three.js (X, Z): (cos 12°, sin 12°)
+// Front facing normal in Three.js (X, Z): (-sin 12°, +cos 12°) -> faceYaw = PI - 12°
+const SANTA_BARBARA_GIANT_BENCH = {
+  id: 'santa_barbara_banco_gigante',
+  label: 'Santa Barbarako eserleku erraldoia',
+  centerX: -1.50,
+  centerZ: 25.50,
+  dirX: Math.cos((12 * Math.PI) / 180),
+  dirZ: Math.sin((12 * Math.PI) / 180),
+  fwdX: -Math.sin((12 * Math.PI) / 180),
+  fwdZ: Math.cos((12 * Math.PI) / 180),
+  halfSpan: 2.15, // Comfortable seated span inside the 5.00 m planks
+  seatY: 0.60,    // -0.60 m ground + 1.20 m giant seat height
+  standY: -0.60,  // Ground level in front of the giant bench
+  standOffset: 1.25,
+  faceYaw: Math.PI - (12 * Math.PI) / 180,
+};
+
 const _bestSeat = {
   id: '',
   label: '',
@@ -121,6 +141,7 @@ const _bestSeat = {
   seatY: 0,
   seatZ: 0,
   standX: 0,
+  standY: 0,
   standZ: 0,
   faceYaw: 0,
   dist: Infinity,
@@ -133,6 +154,30 @@ const _bestSeat = {
 export function findNearestBench(x, z, maxDist = 2.15, sceneId = 'iparragirre-plaza') {
   let bestDist = maxDist;
   let found = false;
+
+  if (sceneId === 'santa-barbara') {
+    const gb = SANTA_BARBARA_GIANT_BENCH;
+    const dx = x - gb.centerX;
+    const dz = z - gb.centerZ;
+    const along = clamp(dx * gb.dirX + dz * gb.dirZ, -gb.halfSpan, gb.halfSpan);
+    const sx = gb.centerX + gb.dirX * along;
+    const sz = gb.centerZ + gb.dirZ * along;
+    const d = Math.hypot(x - sx, z - sz);
+    if (d < Math.max(maxDist, 2.75)) {
+      _bestSeat.id = gb.id;
+      _bestSeat.label = gb.label;
+      _bestSeat.seatX = sx + gb.fwdX * 0.14;
+      _bestSeat.seatY = gb.seatY;
+      _bestSeat.seatZ = sz + gb.fwdZ * 0.14;
+      _bestSeat.standX = sx + gb.fwdX * gb.standOffset;
+      _bestSeat.standY = gb.standY;
+      _bestSeat.standZ = sz + gb.fwdZ * gb.standOffset;
+      _bestSeat.faceYaw = gb.faceYaw;
+      _bestSeat.dist = d;
+      return _bestSeat;
+    }
+    return null;
+  }
 
   const isPagoeta = sceneId === 'pagoeta-plaza';
   const benches = isPagoeta ? PAGOETA_BENCHES : STATIC_BENCHES;
@@ -152,6 +197,7 @@ export function findNearestBench(x, z, maxDist = 2.15, sceneId = 'iparragirre-pl
       _bestSeat.seatY = b.seatY;
       _bestSeat.seatZ = clampedZ;
       _bestSeat.standX = isEastWest ? clampedX : b.standX;
+      _bestSeat.standY = 0.01;
       _bestSeat.standZ = isEastWest ? b.standZ : clampedZ;
       _bestSeat.faceYaw = b.faceYaw;
       _bestSeat.dist = d;
@@ -171,6 +217,7 @@ export function findNearestBench(x, z, maxDist = 2.15, sceneId = 'iparragirre-pl
       _bestSeat.seatY = WALL_BENCH.seatY;
       _bestSeat.seatZ = wallZ;
       _bestSeat.standX = WALL_BENCH.standX;
+      _bestSeat.standY = 0.01;
       _bestSeat.standZ = wallZ;
       _bestSeat.faceYaw = WALL_BENCH.faceYaw;
       _bestSeat.dist = dWall;

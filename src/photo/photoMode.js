@@ -503,6 +503,7 @@ export function createPhotoMode({
         filter: activeFilter.id,
         filterLabel: activeFilter.label,
         lens: activeLens,
+        sceneLabel: currentState?.sceneLabel || 'IPARRAGIRRE PLAZA',
         state: currentState,
       });
 

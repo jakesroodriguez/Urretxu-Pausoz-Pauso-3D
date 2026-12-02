@@ -1,10 +1,32 @@
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { isMobileDevice } from '../utils/device.js';
 
-const EXCLUDED_COLLIDER_REGEX = /cloud|nube|sky|cielo|col_06|hojas_caidas|_copa|copas_merged|cesped_iglesia|ikastola_rotulo|mural_conduccion|silleria_almohadillada|ladera_este_arbustos|plomos_vidrieras|valla_galvanizada_malla|barandillas_totem|bicicleta_|prop_|alcorques_|farolas_|troncos_merged/i;
+const EXCLUDED_COLLIDER_REGEX = /cloud|nube|sky|cielo|col_06|hojas_caidas|_copa|copas_merged|cesped_iglesia|follaje_|ayto_banderas|estatua_figura|static_col_07_props|ikastola_rotulo|mural_conduccion|silleria_almohadillada|ladera_este_arbustos|plomos_vidrieras|valla_galvanizada_malla|barandillas_totem|bicicleta_|prop_|alcorques_|farolas_|troncos_merged|montes_horizonte|ladera_extendida|hierba_campa|tirolina_cable_acero|tirolina_banda_arena|parque_torre_redes/i;
+const MAX_COLLIDER_MIN_Y = 5.8;
+
+let _avatarDracoLoader = null;
+let _avatarDracoActiveLoads = 0;
+
+function acquireAvatarDracoLoader() {
+  if (!_avatarDracoLoader) {
+    _avatarDracoLoader = new DRACOLoader();
+    _avatarDracoLoader.setDecoderPath('./draco/');
+  }
+  _avatarDracoActiveLoads++;
+  return _avatarDracoLoader;
+}
+
+function releaseAvatarDracoLoader() {
+  _avatarDracoActiveLoads = Math.max(0, _avatarDracoActiveLoads - 1);
+  if (_avatarDracoActiveLoads === 0 && _avatarDracoLoader) {
+    _avatarDracoLoader.dispose();
+    _avatarDracoLoader = null;
+  }
+}
 
 // Physics & Player Dimensions (meters / seconds)
 const CAPSULE_RADIUS = 0.34;
@@ -139,6 +161,12 @@ function extractWorldTrianglesGeometry(sourceGeometry, worldMatrix) {
       !Number.isFinite(v1.x) || !Number.isFinite(v1.y) || !Number.isFinite(v1.z) ||
       !Number.isFinite(v2.x) || !Number.isFinite(v2.y) || !Number.isFinite(v2.z)
     ) {
+      continue;
+    }
+
+    // Skip high architectural triangles (roofs, belltowers, upper cornices > 5.8m)
+    // Well above walkable ground, stairs, and the 4.03m ASPACE terrace
+    if (v0.y > MAX_COLLIDER_MIN_Y && v1.y > MAX_COLLIDER_MIN_Y && v2.y > MAX_COLLIDER_MIN_Y) {
       continue;
     }
 
@@ -881,6 +909,7 @@ export class WalkController {
       seatY: seat.seatY,
       seatZ: seat.seatZ,
       standX: seat.standX,
+      standY: Number.isFinite(seat.standY) ? seat.standY : 0.01,
       standZ: seat.standZ,
       faceYaw: seat.faceYaw,
     };
@@ -903,6 +932,9 @@ export class WalkController {
     if (seat) {
       this.position.x = seat.standX;
       this.position.z = seat.standZ;
+      if (Number.isFinite(seat.standY)) {
+        this.position.y = seat.standY + 0.02;
+      }
       this.velocity.set(0, 0, 0);
       this._enforceWalkableBounds();
     }
@@ -945,9 +977,10 @@ export class WalkController {
           this._updateMovementAndPhysics(dt);
         } else {
           const sitAlpha = 1 - Math.exp(-10 * dt);
+          const targetFootY = Number.isFinite(this._sitSeat.seatY) ? this._sitSeat.seatY - 0.44 : 0.01;
           this.position.x += (this._sitSeat.seatX - this.position.x) * sitAlpha;
           this.position.z += (this._sitSeat.seatZ - this.position.z) * sitAlpha;
-          this.position.y += (0.01 - this.position.y) * sitAlpha;
+          this.position.y += (targetFootY - this.position.y) * sitAlpha;
           this.velocity.set(0, 0, 0);
           this.grounded = true;
           this.avatarYaw += shortestAngleDelta(this.avatarYaw, this._sitSeat.faceYaw) * sitAlpha;
@@ -1862,9 +1895,11 @@ export class WalkController {
 
   _loadCustomAvatar(url) {
     const loader = new GLTFLoader();
+    loader.setDRACOLoader(acquireAvatarDracoLoader());
     loader.load(
       url,
       (gltf) => {
+        releaseAvatarDracoLoader();
         if (!this._avatar?.customModelPivot || !gltf?.scene) return;
         const model = gltf.scene;
         let hasSkinnedMesh = false;
@@ -1951,6 +1986,7 @@ export class WalkController {
       },
       undefined,
       (err) => {
+        releaseAvatarDracoLoader();
         console.warn('[WalkController] Could not load custom player avatar GLB, keeping fallback:', err);
       }
     );

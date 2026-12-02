@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Iparragirre Plaza 3D — Apple iOS 26/27 Liquid Glass Camera / Photo Mode
-   Uses shared --lg-* and --ui-* optical tokens from ../ui/tokens.css
+   Iparragirre Plaza 3D — Swiss Editorial Minimalist Camera / Photo Mode
+   Uses shared --ui-* minimalist tokens from ../ui/tokens.css
    ========================================================================== */
 
 .pm-overlay {
@@ -262,12 +262,9 @@
   min-width: 44px;
   padding: 0 16px;
   border-radius: var(--ui-radius-pill);
-  background-color: var(--lg-glass-bg);
-  background-image: var(--lg-glass-sheen);
-  backdrop-filter: var(--lg-blur);
-  -webkit-backdrop-filter: var(--lg-blur);
-  border: var(--ui-hairline) solid var(--lg-border);
-  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  background-color: var(--ui-surface);
+  border: var(--ui-hairline) solid var(--ui-border);
+  box-shadow: var(--ui-shadow-md);
   font-size: var(--ui-text-sm);
   font-weight: 550;
   letter-spacing: var(--ui-tracking-normal);
@@ -290,8 +287,8 @@
 }
 
 .pm-glass-pill:hover {
-  background-color: var(--lg-glass-bg-hover);
-  border-color: var(--lg-border-strong);
+  background-color: var(--ui-surface-hover);
+  border-color: var(--ui-border-active);
 }
 
 .pm-glass-pill:hover svg {
@@ -299,22 +296,21 @@
 }
 
 .pm-glass-pill:active {
-  background-color: var(--lg-glass-bg-pressed);
+  background-color: var(--ui-surface-active);
   transform: scale(1.03);
   transition-duration: var(--ui-dur-fast);
   transition-timing-function: var(--ui-ease-spring);
 }
 
 .pm-glass-pill.is-active {
-  background-color: var(--lg-glass-bg-strong);
-  background-image: var(--lg-glass-lens);
-  border-color: var(--lg-border-strong);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
-  color: var(--lg-amber);
+  background-color: var(--ui-surface-strong);
+  border-color: var(--ui-border-active);
+  box-shadow: var(--ui-shadow-sm);
+  color: var(--ui-amber);
 }
 
 .pm-glass-pill.is-active svg {
-  color: var(--lg-amber);
+  color: var(--ui-amber);
 }
 
 /* iOS Camera 0.5x / 1x Lens Capsule */
@@ -326,12 +322,9 @@
   padding: 4px;
   gap: 2px;
   border-radius: var(--ui-radius-pill);
-  background-color: var(--lg-glass-bg);
-  background-image: var(--lg-glass-sheen);
-  backdrop-filter: var(--lg-blur);
-  -webkit-backdrop-filter: var(--lg-blur);
-  border: var(--ui-hairline) solid var(--lg-border);
-  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  background-color: var(--ui-surface);
+  border: var(--ui-hairline) solid var(--ui-border);
+  box-shadow: var(--ui-shadow-md);
   touch-action: manipulation;
   transition:
     background-color var(--ui-dur-release) var(--ui-ease-snappy),
@@ -340,12 +333,12 @@
 }
 
 .pm-lens-pill:hover {
-  background-color: var(--lg-glass-bg-hover);
-  border-color: var(--lg-border-strong);
+  background-color: var(--ui-surface-hover);
+  border-color: var(--ui-border-active);
 }
 
 .pm-lens-pill:active {
-  background-color: var(--lg-glass-bg-pressed);
+  background-color: var(--ui-surface-active);
   transform: scale(1.03);
   transition-duration: var(--ui-dur-fast);
   transition-timing-function: var(--ui-ease-spring);
@@ -373,10 +366,10 @@
 }
 
 .pm-lens-chip.is-active {
-  background: var(--lg-glass-lens);
-  border-color: var(--lg-border-strong);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
-  color: var(--lg-amber);
+  background: var(--ui-surface-active);
+  border-color: var(--ui-border-active);
+  box-shadow: var(--ui-shadow-sm);
+  color: var(--ui-amber);
   font-weight: 650;
 }
 
@@ -419,12 +412,9 @@
   gap: 4px;
   padding: 4px;
   border-radius: var(--ui-radius-pill);
-  background-color: var(--lg-glass-bg-strong);
-  background-image: var(--lg-glass-sheen);
-  backdrop-filter: var(--lg-blur);
-  -webkit-backdrop-filter: var(--lg-blur);
-  border: var(--ui-hairline) solid var(--lg-border);
-  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  background-color: var(--ui-surface-strong);
+  border: var(--ui-hairline) solid var(--ui-border);
+  box-shadow: var(--ui-shadow-md);
 }
 
 .pm-filter-pill {
@@ -455,17 +445,17 @@
 }
 
 .pm-filter-pill:active {
-  background: var(--lg-glass-bg-pressed);
+  background: var(--ui-surface-active);
   transform: scale(1.03);
   transition-duration: var(--ui-dur-fast);
   transition-timing-function: var(--ui-ease-spring);
 }
 
 .pm-filter-pill.is-active {
-  background: var(--lg-glass-lens);
-  border-color: var(--lg-border-strong);
-  box-shadow: var(--lg-shadow-lens), var(--lg-rim-lens);
-  color: var(--lg-amber);
+  background: var(--ui-surface-active);
+  border-color: var(--ui-border-active);
+  box-shadow: var(--ui-shadow-sm);
+  color: var(--ui-amber);
   font-weight: 650;
 }
 
@@ -487,9 +477,6 @@
   align-items: center;
   justify-content: center;
   background-color: rgba(255, 255, 255, 0.14);
-  background-image: var(--lg-glass-sheen);
-  backdrop-filter: var(--lg-blur-lens);
-  -webkit-backdrop-filter: var(--lg-blur-lens);
   border: 3px solid rgba(255, 255, 255, 0.92);
   box-shadow:
     0 10px 30px rgba(0, 0, 0, 0.42),
@@ -532,11 +519,9 @@
   pointer-events: none;
   padding: 7px 14px;
   border-radius: var(--ui-radius-pill);
-  background-color: var(--lg-glass-bg-strong);
-  backdrop-filter: var(--lg-blur);
-  -webkit-backdrop-filter: var(--lg-blur);
-  border: var(--ui-hairline) solid var(--lg-border);
-  box-shadow: var(--lg-shadow), var(--lg-rim-inset);
+  background-color: var(--ui-surface-strong);
+  border: var(--ui-hairline) solid var(--ui-border);
+  box-shadow: var(--ui-shadow-md);
   font-size: var(--ui-text-xs);
   font-weight: 500;
   color: var(--ui-text);
@@ -564,8 +549,6 @@
   justify-content: center;
   padding: calc(18px + var(--safe-top)) calc(16px + var(--safe-right)) calc(18px + var(--safe-bottom)) calc(16px + var(--safe-left));
   background: var(--ui-backdrop-modal);
-  backdrop-filter: blur(18px) saturate(145%);
-  -webkit-backdrop-filter: blur(18px) saturate(145%);
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
@@ -589,12 +572,9 @@
   gap: 14px;
   padding: 18px;
   border-radius: var(--ui-radius-lg);
-  background-color: var(--lg-glass-bg-sheet);
-  background-image: var(--lg-glass-sheen);
-  backdrop-filter: var(--lg-blur-heavy);
-  -webkit-backdrop-filter: var(--lg-blur-heavy);
-  border: var(--ui-hairline) solid var(--lg-border-strong);
-  box-shadow: var(--lg-shadow-sheet), var(--lg-rim-inset);
+  background-color: var(--ui-surface-sheet);
+  border: var(--ui-hairline) solid var(--ui-border-active);
+  box-shadow: var(--ui-shadow-lg);
   transform: translateY(14px) scale(0.96);
   transition: transform var(--ui-dur-sheet) var(--ui-ease-spring);
   overflow: hidden;
@@ -642,8 +622,8 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--ui-radius-md);
-  background: var(--lg-solid-well);
-  border: var(--ui-hairline) solid var(--lg-border-subtle);
+  background: var(--ui-surface-well);
+  border: var(--ui-hairline) solid var(--ui-border-subtle);
   overflow: hidden;
 }
 
@@ -660,7 +640,7 @@
   min-height: 18px;
   font-size: var(--ui-text-xs);
   font-weight: 500;
-  color: var(--lg-amber);
+  color: var(--ui-amber);
   text-align: center;
   opacity: 0;
   transition: opacity var(--ui-dur-fast) var(--ui-ease);
@@ -701,17 +681,17 @@
 }
 
 .pm-action-btn--primary {
-  background-color: var(--lg-accent);
+  background-color: var(--ui-accent);
   background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 100%);
   border: var(--ui-hairline) solid rgba(255, 255, 255, 0.36);
   box-shadow:
-    0 6px 18px rgba(10, 132, 255, 0.34),
+    0 6px 18px rgba(200, 157, 102, 0.34),
     inset 0 1px 0.75px rgba(255, 255, 255, 0.45);
   color: #ffffff;
 }
 
 .pm-action-btn--primary:hover {
-  background-color: var(--lg-accent-hover);
+  background-color: var(--ui-accent-hover);
 }
 
 .pm-action-btn--primary:active {
@@ -719,20 +699,19 @@
 }
 
 .pm-action-btn--glass {
-  background-color: var(--lg-solid-tile);
-  background-image: var(--lg-glass-sheen);
-  border: var(--ui-hairline) solid var(--lg-border);
-  box-shadow: var(--lg-rim-inset);
+  background-color: var(--ui-surface-subtle);
+  border: var(--ui-hairline) solid var(--ui-border);
+  box-shadow: var(--ui-shadow-sm);
   color: var(--ui-text);
 }
 
 .pm-action-btn--glass:hover {
-  background-color: var(--lg-solid-tile-hover);
-  border-color: var(--lg-border-strong);
+  background-color: var(--ui-surface-hover);
+  border-color: var(--ui-border-active);
 }
 
 .pm-action-btn--glass:active {
-  background-color: var(--lg-glass-bg-pressed);
+  background-color: var(--ui-surface-active);
   transform: scale(0.98);
 }
 

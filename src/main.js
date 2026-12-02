@@ -1,29 +1,5 @@
-import { createPlazaScene } from './scene/plazaScene.js';
-import { WalkController } from './player/walkController.js';
-import { createHUD } from './ui/hud.js';
-import { createInfoPoints } from './poi/infoPoints.js';
-import { createTouchControls } from './controls/touchControls.js';
-import { isMobileDevice } from './utils/device.js';
-import { createSpatialAudio } from './audio/spatialAudio.js';
-import { createVoxelPigeons } from './life/voxelPigeons.js';
-import { createVoxelNpcs } from './life/voxelNpcs.js';
-import { createPlazaLivingDetails } from './life/plazaLivingDetails.js';
-import { createPlazaPets } from './life/plazaPets.js';
-import { createWeatherParticles } from './weather/weatherParticles.js';
-import { createWeatherAtmosphere } from './weather/weatherAtmosphere.js';
-import { createNightMagicVfx } from './night/nightMagicVfx.js';
-import { createNightWindows } from './night/nightWindows.js';
-import { createFireworks } from './gameplay/fireworks.js';
-import { createMusicHunt } from './gameplay/musicHunt.js';
-import { createDroneCamera } from './gameplay/droneCamera.js';
-import { createIntroFlyIn } from './gameplay/introFlyIn.js';
-import { findNearestBench } from './gameplay/benchSeats.js';
-import { createSunsetGodRays } from './scene/sunsetGodRays.js';
-import { createPhotoMode } from './photo/photoMode.js';
-import { createMinimalWorldUi } from './ui/minimalWorldUi.js';
 import { createUrretxuMap } from './map/urretxuMap.js';
-import { createHandOverlay3D } from './hand/handOverlay3D.js';
-import { HandNavigationController } from './controls/HandNavigationController.js';
+import { isMobileDevice } from './utils/device.js';
 
 const TIME_LABELS = {
   day: 'Eguna',
@@ -46,10 +22,36 @@ const WEATHER_LABELS = {
 const TIME_ORDER = ['day', 'sunset', 'night'];
 const WEATHER_ORDER = ['clear', 'sirimiri', 'snow', 'fog'];
 
+const SCENE_CONFIGS = {
+  'iparragirre-plaza': {
+    metaUrl: './models/plaza_metadata.json',
+    glbUrl: './models/plaza.glb',
+    label: 'Iparragirre Plaza',
+    fallbackSpawn: { position: [-3.2, 1.7, 9.5], lookAt: [1.5, 4.2, -4.5] },
+  },
+  'pagoeta-plaza': {
+    metaUrl: './models/pagoeta_metadata.json?v=3',
+    glbUrl: './models/pagoeta_plaza.glb?v=3',
+    label: 'Pagoeta Plaza',
+    fallbackSpawn: { position: [-2.0, 1.7, 9.8], lookAt: [1.5, 5.5, -4.0] },
+  },
+  'santa-barbara': {
+    metaUrl: './models/santa_barbara_metadata.json?v=3',
+    glbUrl: './models/santa_barbara.glb?v=3',
+    label: 'Santa Bárbara',
+    fallbackSpawn: { position: [0.5, 0.0, 9.5], lookAt: [0.0, 3.2, -5.0] },
+  },
+};
+
 function isEditableTarget(target) {
   if (!target || typeof target !== 'object') return false;
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
+}
+
+function isTouchDevice() {
+  if (typeof window === 'undefined') return false;
+  return isMobileDevice();
 }
 
 async function bootstrap() {
@@ -60,12 +62,27 @@ async function bootstrap() {
     throw new Error('Ez dira aurkitu #plaza-canvas edo #hud-root edukiontziak.');
   }
 
+  // Core state
   let metadata = null;
   let ready = false;
+  let activeSceneId = null;
+  let loadedRoot = null;
+  let switchingScene = false;
+  let activeLoadingLabel = 'Plaza';
+  let currentTimeOfDay = 'sunset';
+  let currentWeather = 'clear';
+  let weatherSettlingTimer = 0;
+
+  // Core 3D engine & UI instances (loaded asynchronously after 2D map paints)
+  let hud = null;
+  let minimalWorldUi = null;
   let plazaScene = null;
   let controller = null;
+  let introFlyIn = null;
+  let findNearestBenchFn = null;
+
+  // Deferred ambient / life / weather / night / audio / POI subsystems
   let infoPoints = null;
-  let touchControls = null;
   let spatialAudio = null;
   let voxelPigeons = null;
   let voxelNpcs = null;
@@ -75,139 +92,35 @@ async function bootstrap() {
   let weatherAtmosphere = null;
   let nightMagicVfx = null;
   let nightWindows = null;
-  let fireworks = null;
-  let musicHunt = null;
-  let droneCamera = null;
-  let introFlyIn = null;
+  let createNightWindowsFn = null;
   let sunsetGodRays = null;
-  let photoMode = null;
-  let minimalWorldUi = null;
-  let urretxuMap = null;
-  let handOverlay = null;
-  let navController = null;
-  let wasHandNavActive = false;
 
-  let hudModalOpen = true;
+  // On-demand optional tools (loaded only when triggered / needed)
+  let touchControls = null;
+  let fireworks = null;
+  let droneCamera = null;
+  let photoMode = null;
+
+  // Singleton promises to prevent duplicate dynamic imports
+  let coreEnginePromise = null;
+  let deferredSubsystemsPromise = null;
+  let touchControlsPromise = null;
+  let photoModePromise = null;
+  let droneCameraPromise = null;
+  let fireworksPromise = null;
+
+  // UI modal flags
+  let hudModalOpen = false;
   let poiModalOpen = false;
   let photoModeOpen = false;
   let urretxuMapOpen = true;
-  let pendingEnterPin = null;
-  let weatherSettlingTimer = 0;
-  let activeSceneId = 'iparragirre-plaza';
-  let switchingScene = false;
+  let loopStarted = false;
+
+  // Metadata cache & in-flight deduplication
   const metadataCache = new Map();
+  const metadataInflight = new Map();
 
-  const SCENE_CONFIGS = {
-    'iparragirre-plaza': {
-      metaUrl: './models/plaza_metadata.json',
-      glbUrl: './models/plaza.glb',
-      label: 'Iparragirre Plaza',
-      fallbackSpawn: { position: [-3.2, 1.7, 9.5], lookAt: [1.5, 4.2, -4.5] },
-    },
-    'pagoeta-plaza': {
-      metaUrl: './models/pagoeta_metadata.json?v=3',
-      glbUrl: './models/pagoeta_plaza.glb?v=3',
-      label: 'Pagoeta Plaza',
-      fallbackSpawn: { position: [-2.0, 1.7, 9.8], lookAt: [1.5, 5.5, -4.0] },
-    },
-  };
-
-  function resolveNavBounds(meta, walkCtrl) {
-    const wb = meta?.walkableBounds || walkCtrl?._walkableBounds;
-    if (!wb) return null;
-    if (Array.isArray(wb.min) && Array.isArray(wb.max)) {
-      return { minX: wb.min[0], maxX: wb.max[0], minZ: wb.min[2] ?? wb.min[1], maxZ: wb.max[2] ?? wb.max[1] };
-    }
-    if (Number.isFinite(wb.minX) && Number.isFinite(wb.maxX)) {
-      return { minX: wb.minX, maxX: wb.maxX, minZ: wb.minZ, maxZ: wb.maxZ };
-    }
-    return null;
-  }
-
-  function syncNavMapConfig(meta, spawnCfg) {
-    if (!navController) return;
-    navController.setBounds(resolveNavBounds(meta, controller));
-    if (spawnCfg) {
-      navController.setInitialPose({
-        position: [spawnCfg.position?.[0] ?? 0, (spawnCfg.position?.[1] ?? 0) + 1.68, spawnCfg.position?.[2] ?? 0],
-        lookAt: spawnCfg.lookAt,
-        fov: 58,
-      });
-    }
-  }
-
-  function applyLocationExtrasVisibility(sceneId) {
-    const isIparragirre = sceneId === 'iparragirre-plaza';
-    voxelNpcs?.setLocationPreset?.(sceneId);
-    if (!photoModeOpen) {
-      voxelNpcs?.setHidden?.(false);
-    }
-    plazaPets?.setLocationPreset?.(sceneId);
-    if (plazaPets?.group) plazaPets.group.visible = true;
-    plazaLivingDetails?.setLocationPreset?.(sceneId);
-    if (plazaLivingDetails?.group) plazaLivingDetails.group.visible = true;
-    infoPoints?.setHidden?.(!isIparragirre);
-    voxelPigeons?.setLocationPreset?.(sceneId);
-  }
-
-  async function switchLocationScene(sceneId) {
-    const targetId = SCENE_CONFIGS[sceneId] ? sceneId : 'iparragirre-plaza';
-    if (targetId === activeSceneId || switchingScene || !plazaScene || !controller) {
-      return;
-    }
-    switchingScene = true;
-    try {
-      const cfg = SCENE_CONFIGS[targetId];
-      hud?.showToast?.(`${cfg.label} kargatzen…`);
-      let nextMeta = metadataCache.get(targetId);
-      if (!nextMeta) {
-        const resp = await fetch(cfg.metaUrl);
-        if (!resp.ok) {
-          throw new Error(`Ezin izan da ${cfg.metaUrl} kargatu (HTTP ${resp.status})`);
-        }
-        nextMeta = await resp.json();
-        metadataCache.set(targetId, nextMeta);
-      }
-
-      const { root } = await plazaScene.loadPlaza(cfg.glbUrl, nextMeta);
-      metadata = nextMeta;
-      activeSceneId = targetId;
-
-      if (controller.getIsSitting?.()) {
-        controller.exitSit();
-      }
-      controller.buildCollider(root, metadata);
-      const spawnCfg = metadata?.spawn || cfg.fallbackSpawn;
-      controller.spawn(spawnCfg);
-      syncNavMapConfig(metadata, spawnCfg);
-      wasHandNavActive = false;
-
-      spatialAudio?.setRoot?.(root);
-      nightWindows?.dispose?.();
-      nightWindows = createNightWindows({ root });
-      applyLocationExtrasVisibility(targetId);
-
-      // Re-sync unified 360° sky, lighting, shadow map & precompile all shaders
-      // BEFORE revealing the 3D canvas so the FPV fly-in starts at 60 FPS with zero flicker!
-      const currentTime = plazaScene.getTimeOfDay();
-      plazaScene.setTimeOfDay(currentTime, true);
-      nightWindows?.update?.(2.0, { timeOfDay: currentTime });
-      plazaScene.renderer.shadowMap.needsUpdate = true;
-      plazaScene.renderer.compile(plazaScene.scene, plazaScene.camera);
-      introFlyIn?.prime?.(spawnCfg);
-      plazaScene.resize();
-      plazaScene.renderer.render(plazaScene.scene, plazaScene.camera);
-      introFlyIn?.warmUp?.(plazaScene.renderer, plazaScene.scene, plazaScene.camera);
-
-      if (window.__PLAZA_APP__) {
-        window.__PLAZA_APP__.metadata = metadata;
-      }
-      hud?.setReady?.(metadata);
-    } finally {
-      switchingScene = false;
-    }
-  }
-
+  // Audio unlock state (captured synchronously on first user gesture)
   let audioUnlocked = false;
   let pendingAudioUnlock = false;
 
@@ -238,6 +151,56 @@ async function bootstrap() {
   window.addEventListener('pointerdown', tryUnlockAudio, { capture: true, passive: true });
   window.addEventListener('keydown', tryUnlockAudio, { capture: true, passive: true });
 
+  // ============================================================================
+  // 1. Mount & paint 2D Urretxu Vector Map IMMEDIATELY (zero Three.js cost)
+  // ============================================================================
+  let urretxuMapRoot = document.getElementById('urretxu-map-root');
+  if (!urretxuMapRoot) {
+    urretxuMapRoot = document.createElement('div');
+    urretxuMapRoot.id = 'urretxu-map-root';
+    document.body.appendChild(urretxuMapRoot);
+  }
+
+  const urretxuMap = createUrretxuMap({
+    root: urretxuMapRoot,
+    onSelectLocation: enterLocation,
+  });
+  urretxuMap.show();
+  urretxuMap.setLoadState({ ready: true, progress: 100, label: 'Prest' });
+  urretxuMapOpen = true;
+
+  function setLoadProgress(pct, label, isReady = ready) {
+    hud?.setLoadingProgress?.(pct, label);
+    urretxuMap?.setLoadState({ ready: isReady, progress: pct, label });
+  }
+
+  function fetchSceneMetadata(sceneId) {
+    const targetId = SCENE_CONFIGS[sceneId] ? sceneId : 'iparragirre-plaza';
+    if (metadataCache.has(targetId)) {
+      return Promise.resolve(metadataCache.get(targetId));
+    }
+    if (metadataInflight.has(targetId)) {
+      return metadataInflight.get(targetId);
+    }
+    const cfg = SCENE_CONFIGS[targetId];
+    const req = fetch(cfg.metaUrl)
+      .then((resp) => {
+        if (!resp.ok) {
+          throw new Error(`Ezin izan da ${cfg.metaUrl} kargatu (HTTP ${resp.status})`);
+        }
+        return resp.json();
+      })
+      .then((json) => {
+        metadataCache.set(targetId, json);
+        return json;
+      })
+      .finally(() => {
+        metadataInflight.delete(targetId);
+      });
+    metadataInflight.set(targetId, req);
+    return req;
+  }
+
   function syncModalState() {
     const droneActive = Boolean(droneCamera?.isActive());
     const introActive = Boolean(introFlyIn?.isActive());
@@ -251,7 +214,288 @@ async function bootstrap() {
         urretxuMapOpen || poiModalOpen || photoModeOpen || droneActive || introActive
       );
     }
-    handOverlay?.setSuspended?.(Boolean(photoModeOpen));
+  }
+
+  function applyLocationExtrasVisibility(sceneId) {
+    const isIparragirre = sceneId === 'iparragirre-plaza';
+    const isSantaBarbara = sceneId === 'santa-barbara';
+    if (isSantaBarbara) {
+      // Mountain hermitage & giant bench: hide flat-ground urban NPCs, pets & plaza clutter
+      voxelNpcs?.setHidden?.(true);
+      if (plazaPets?.group) plazaPets.group.visible = false;
+      if (plazaLivingDetails?.group) plazaLivingDetails.group.visible = false;
+      if (voxelPigeons?.group) voxelPigeons.group.visible = false;
+      infoPoints?.setHidden?.(true);
+      return;
+    }
+    voxelNpcs?.setLocationPreset?.(sceneId);
+    if (!photoModeOpen) {
+      voxelNpcs?.setHidden?.(false);
+    }
+    plazaPets?.setLocationPreset?.(sceneId);
+    if (plazaPets?.group) plazaPets.group.visible = true;
+    plazaLivingDetails?.setLocationPreset?.(sceneId);
+    if (plazaLivingDetails?.group) plazaLivingDetails.group.visible = true;
+    if (voxelPigeons?.group) voxelPigeons.group.visible = true;
+    infoPoints?.setHidden?.(!isIparragirre);
+    voxelPigeons?.setLocationPreset?.(sceneId);
+  }
+
+  function applyTimeOfDay(mode, showNotification = true, immediate = false) {
+    currentTimeOfDay = TIME_ORDER.includes(mode) ? mode : 'sunset';
+    if (!plazaScene) return;
+    plazaScene.setTimeOfDay(currentTimeOfDay, immediate);
+    hud?.setTimeOfDay?.(currentTimeOfDay);
+    if (infoPoints) {
+      infoPoints.setTimeOfDay(currentTimeOfDay);
+    }
+    if (spatialAudio) {
+      spatialAudio.setTimeOfDay(currentTimeOfDay);
+      if (showNotification) {
+        spatialAudio.triggerBell();
+      }
+    }
+    if (showNotification) {
+      hud?.showToast?.(`Argia: ${TIME_LABELS[currentTimeOfDay] || currentTimeOfDay}`);
+    }
+  }
+
+  function applyWeather(weather, showNotification = true) {
+    const normalized = WEATHER_ORDER.includes(weather) ? weather : 'clear';
+    const prevWeather = weatherAtmosphere ? weatherAtmosphere.getWeather() : currentWeather;
+    currentWeather = normalized;
+    plazaScene?.setWeather?.(normalized, !showNotification);
+    weatherParticles?.setWeather(normalized);
+    weatherAtmosphere?.setWeather(normalized);
+    if (normalized !== prevWeather) {
+      weatherSettlingTimer = 3.5;
+    }
+    spatialAudio?.setWeather(normalized);
+    hud?.setWeather?.(normalized);
+    if (showNotification) {
+      hud?.showToast?.(`Eguraldia: ${WEATHER_LABELS[normalized] || normalized}`);
+    }
+  }
+
+  function applyLens(lens, showNotification = true) {
+    if (!plazaScene) return;
+    const normalized = lens === '1x' ? '1x' : '0.5x';
+    plazaScene.setLens(normalized);
+    if (controller) {
+      controller.setLensMode(normalized);
+    }
+    hud?.setLens?.(normalized);
+    if (showNotification) {
+      hud?.showToast?.(`Lentea: ${LENS_LABELS[normalized]}`);
+    }
+  }
+
+  function teleportById(landmarkId) {
+    if (!ready || !controller || !metadata?.landmarks) return;
+    const lm = metadata.landmarks.find((item) => item.id === landmarkId);
+    if (!lm) return;
+    if (infoPoints?.isModalOpen()) {
+      infoPoints.closeModal();
+    }
+    controller.teleportTo(lm);
+    hud?.showToast?.(`Joan zara: ${lm.name}`);
+  }
+
+  function toggleBenchSit() {
+    if (
+      !ready ||
+      !controller ||
+      !findNearestBenchFn ||
+      urretxuMapOpen ||
+      introFlyIn?.isActive() ||
+      droneCamera?.isActive()
+    ) {
+      return;
+    }
+    if (controller.getIsSitting?.()) {
+      controller.exitSit();
+      return;
+    }
+    const st = controller.getState();
+    const bench = findNearestBenchFn(st.x, st.z, 2.25, activeSceneId || 'iparragirre-plaza');
+    if (bench) {
+      controller.enterSit(bench);
+    }
+  }
+
+  // ============================================================================
+  // 2. On-Demand Optional Tools (lazy dynamic import on first use)
+  // ============================================================================
+  function ensureTouchControls() {
+    if (touchControls) return Promise.resolve(touchControls);
+    if (!controller || !plazaScene) return Promise.resolve(null);
+    if (!touchControlsPromise) {
+      touchControlsPromise = import('./controls/touchControls.js')
+        .then(({ createTouchControls }) => {
+          touchControls = createTouchControls(hudRoot, {
+            onMove: (vec) => controller.setVirtualInput(vec),
+            onLookDelta: (dx, dy) => controller.addLookDelta(dx, dy),
+            onLookEnd: () => controller.endTouchLook(),
+            onJump: () => controller.triggerJump(),
+            onToggleView: () => controller.toggleViewMode(),
+            onInteract: () => {
+              if (infoPoints) {
+                infoPoints.openActivePoint();
+              }
+            },
+            onPinchLens: (lens) => {
+              if (plazaScene && plazaScene.getLens() !== lens) {
+                applyLens(lens, true);
+              }
+            },
+          });
+          touchControls.setViewMode(controller.getState().viewMode);
+          hud?.setTouchEnabled?.(touchControls.isEnabled());
+          syncModalState();
+          return touchControls;
+        })
+        .catch((err) => {
+          touchControlsPromise = null;
+          console.error('[PlazaWalkthrough] Error loading touchControls:', err);
+          return null;
+        });
+    }
+    return touchControlsPromise;
+  }
+
+  function ensurePhotoMode() {
+    if (photoMode) return Promise.resolve(photoMode);
+    if (!plazaScene || !controller) return Promise.resolve(null);
+    if (!photoModePromise) {
+      photoModePromise = import('./photo/photoMode.js')
+        .then(({ createPhotoMode }) => {
+          photoMode = createPhotoMode({
+            hudRoot,
+            renderer: plazaScene.renderer,
+            scene: plazaScene.scene,
+            camera: plazaScene.camera,
+            onOpenChange: (open) => {
+              photoModeOpen = Boolean(open);
+              if (photoModeOpen && controller.isLocked()) {
+                controller.unlockPointer();
+              }
+              hud?.setChromeHidden?.(true);
+              voxelNpcs?.setHidden?.(photoModeOpen);
+              syncModalState();
+            },
+            onToggleLens: () => {
+              if (!plazaScene) return;
+              const next = plazaScene.getLens() === '0.5x' ? '1x' : '0.5x';
+              applyLens(next, true);
+              return next;
+            },
+            getState: () => ({
+              timeOfDay: plazaScene.getTimeOfDay(),
+              weather: weatherAtmosphere ? weatherAtmosphere.getWeather() : currentWeather,
+              lens: plazaScene.getLens(),
+              sceneLabel: (SCENE_CONFIGS[activeSceneId]?.label || 'Iparragirre Plaza').toUpperCase(),
+            }),
+          });
+          return photoMode;
+        })
+        .catch((err) => {
+          photoModePromise = null;
+          console.error('[PlazaWalkthrough] Error loading photoMode:', err);
+          return null;
+        });
+    }
+    return photoModePromise;
+  }
+
+  function ensureDroneCamera() {
+    if (droneCamera) return Promise.resolve(droneCamera);
+    if (!plazaScene) return Promise.resolve(null);
+    if (!droneCameraPromise) {
+      droneCameraPromise = import('./gameplay/droneCamera.js')
+        .then(({ createDroneCamera }) => {
+          droneCamera = createDroneCamera({
+            camera: plazaScene.camera,
+            domElement: canvas,
+            hudRoot,
+            onExit: () => {
+              hud?.setDroneActive?.(false);
+              syncModalState();
+            },
+          });
+          return droneCamera;
+        })
+        .catch((err) => {
+          droneCameraPromise = null;
+          console.error('[PlazaWalkthrough] Error loading droneCamera:', err);
+          return null;
+        });
+    }
+    return droneCameraPromise;
+  }
+
+  function ensureFireworks() {
+    if (fireworks) return Promise.resolve(fireworks);
+    if (!plazaScene) return Promise.resolve(null);
+    if (!fireworksPromise) {
+      fireworksPromise = import('./gameplay/fireworks.js')
+        .then(({ createFireworks }) => {
+          fireworks = createFireworks({
+            scene: plazaScene.scene,
+            onBurst: () => spatialAudio?.playFireworkPop?.(),
+          });
+          return fireworks;
+        })
+        .catch((err) => {
+          fireworksPromise = null;
+          console.error('[PlazaWalkthrough] Error loading fireworks:', err);
+          return null;
+        });
+    }
+    return fireworksPromise;
+  }
+
+  async function toggleDrone() {
+    if (!ready || !controller) return;
+    const drone = await ensureDroneCamera();
+    if (!drone) return;
+    if (photoModeOpen && photoMode) {
+      photoMode.close();
+    }
+    if (drone.isActive()) {
+      drone.exit();
+    } else {
+      if (controller.isLocked()) {
+        controller.unlockPointer();
+      }
+      controller.setInputPaused(true);
+      touchControls?.setModalOpen(true);
+      drone.enter(controller.getState());
+      hud?.setDroneActive?.(true);
+      hud?.showToast?.('Drone ikuspegia aktibatuta');
+    }
+  }
+
+  async function togglePhotoMode() {
+    if (!ready || !plazaScene) return;
+    const pm = await ensurePhotoMode();
+    if (!pm) return;
+    if (pm.isOpen()) {
+      pm.close();
+    } else {
+      pm.open();
+    }
+  }
+
+  async function openPhotoModeNow() {
+    if (!ready || !plazaScene) return;
+    const pm = await ensurePhotoMode();
+    pm?.open();
+  }
+
+  async function startFireworksShow(durationSec = 18) {
+    if (!ready || !plazaScene) return;
+    const fw = await ensureFireworks();
+    fw?.startShow(durationSec);
   }
 
   function openUrretxuMap() {
@@ -273,686 +517,575 @@ async function bootstrap() {
       droneCamera.exit();
     }
     urretxuMapOpen = true;
-    urretxuMap?.show();
-    if (ready && introFlyIn) {
+    urretxuMap.show();
+    urretxuMap.setLoadState({ ready: true, progress: 100, label: 'Prest' });
+    if (ready && introFlyIn && activeSceneId) {
       const cfg = SCENE_CONFIGS[activeSceneId] || SCENE_CONFIGS['iparragirre-plaza'];
       introFlyIn.prime(metadata?.spawn || cfg.fallbackSpawn);
     }
     syncModalState();
   }
 
-  async function enterLocation(pin) {
-    if (!pin?.available) return;
+  // ============================================================================
+  // 3. Core 3D Engine Loader (dynamically imported after 2D map paints)
+  // ============================================================================
+  function ensureCoreEngine() {
+    if (coreEnginePromise) return coreEnginePromise;
 
-    // Invoke synchronously inside the user gesture for reliable mobile Web Audio unlock
-    const unlockPromise = tryUnlockAudio();
+    coreEnginePromise = (async () => {
+      const [
+        { createPlazaScene },
+        { WalkController },
+        { createIntroFlyIn },
+        { findNearestBench },
+        { createMinimalWorldUi },
+        { createHUD },
+        { getSharedDracoLoader },
+      ] = await Promise.all([
+        import('./scene/plazaScene.js'),
+        import('./player/walkController.js'),
+        import('./gameplay/introFlyIn.js'),
+        import('./gameplay/benchSeats.js'),
+        import('./ui/minimalWorldUi.js'),
+        import('./ui/hud.js'),
+        import('./utils/sharedDraco.js'),
+      ]);
 
-    if (!ready) {
-      pendingEnterPin = pin;
-      await unlockPromise;
-      return;
-    }
+      // Pre-warm singleton Draco decoder worker pool while user browses the 2D map
+      getSharedDracoLoader();
+      findNearestBenchFn = findNearestBench;
 
-    pendingEnterPin = null;
-    // Keep all Liquid Glass HUD chrome completely hidden
-    hud.setChromeHidden?.(true);
-    hud.dismissIntro?.();
-    musicHunt?.setHidden?.(true);
-    minimalWorldUi?.hide();
-
-    if (controller?.isLocked()) {
-      controller.unlockPointer();
-    }
-
-    const targetSceneId = pin.sceneId || 'iparragirre-plaza';
-    if (targetSceneId !== activeSceneId) {
-      try {
-        await switchLocationScene(targetSceneId);
-      } catch (err) {
-        console.error('[PlazaWalkthrough] Error switching plaza:', err);
-        urretxuMap?.cancelEntering?.();
-        hud?.showToast?.('Errorea plaza kargatzean');
-        await unlockPromise;
-        return;
-      }
-    }
-
-    // Prime and render frame 0 of the TARGET plaza while the 2D Urretxu map is still opaque
-    // so the previous plaza (e.g. Ayuntamiento) NEVER appears at the start of the dive!
-    const cfg = SCENE_CONFIGS[activeSceneId] || SCENE_CONFIGS['iparragirre-plaza'];
-    const spawnCfg = metadata?.spawn || cfg.fallbackSpawn;
-    introFlyIn?.prime?.(spawnCfg);
-    if (plazaScene) {
-      plazaScene.renderer.render(plazaScene.scene, plazaScene.camera);
-    }
-
-    // Smoothly dive and fade out the 2D map revealing the already-rendered target plaza frame 0
-    if (urretxuMap?.playDiveAndHide) {
-      await urretxuMap.playDiveAndHide(activeSceneId);
-    } else {
-      urretxuMap?.hide();
-    }
-
-    introFlyIn?.start(spawnCfg);
-    urretxuMapOpen = false;
-    syncModalState();
-
-    await unlockPromise;
-  }
-
-  function applyTimeOfDay(mode, showNotification = true, immediate = false) {
-    if (!plazaScene) return;
-    plazaScene.setTimeOfDay(mode, immediate);
-    hud.setTimeOfDay(mode);
-    if (infoPoints) {
-      infoPoints.setTimeOfDay(mode);
-    }
-    if (spatialAudio) {
-      spatialAudio.setTimeOfDay(mode);
-      spatialAudio.triggerBell();
-    }
-    if (showNotification) {
-      hud.showToast(`Argia: ${TIME_LABELS[mode] || mode}`);
-    }
-  }
-
-  function applyWeather(weather, showNotification = true) {
-    const normalized = WEATHER_ORDER.includes(weather) ? weather : 'clear';
-    const prevWeather = weatherAtmosphere ? weatherAtmosphere.getWeather() : 'clear';
-    plazaScene?.setWeather?.(normalized, !showNotification);
-    weatherParticles?.setWeather(normalized);
-    weatherAtmosphere?.setWeather(normalized);
-    if (normalized !== prevWeather) {
-      weatherSettlingTimer = 3.5;
-    }
-    spatialAudio?.setWeather(normalized);
-    hud.setWeather?.(normalized);
-    if (showNotification) {
-      hud.showToast(`Eguraldia: ${WEATHER_LABELS[normalized] || normalized}`);
-    }
-  }
-
-  function toggleDrone() {
-    if (!ready || !droneCamera || !controller) return;
-    if (photoModeOpen && photoMode) {
-      photoMode.close();
-    }
-    if (droneCamera.isActive()) {
-      droneCamera.exit();
-    } else {
-      if (controller.isLocked()) {
-        controller.unlockPointer();
-      }
-      controller.setInputPaused(true);
-      touchControls?.setModalOpen(true);
-      droneCamera.enter(controller.getState());
-      hud.setDroneActive?.(true);
-      hud.showToast('Drone ikuspegia aktibatuta');
-    }
-  }
-
-  function applyLens(lens, showNotification = true) {
-    if (!plazaScene) return;
-    const normalized = lens === '1x' ? '1x' : '0.5x';
-    plazaScene.setLens(normalized);
-    if (controller) {
-      controller.setLensMode(normalized);
-    }
-    hud.setLens(normalized);
-    if (showNotification) {
-      hud.showToast(`Lentea: ${LENS_LABELS[normalized]}`);
-    }
-  }
-
-  function teleportById(landmarkId) {
-    if (!ready || !controller || !metadata?.landmarks) return;
-    const lm = metadata.landmarks.find((item) => item.id === landmarkId);
-    if (!lm) return;
-    if (infoPoints?.isModalOpen()) {
-      infoPoints.closeModal();
-    }
-    controller.teleportTo(lm);
-    hud.showToast(`Joan zara: ${lm.name}`);
-  }
-
-  const hud = createHUD(hudRoot, {
-    onStart: () => {
-      if (!ready || !controller) return;
-      if (touchControls?.isEnabled()) {
-        return;
-      }
-      controller.lockPointer();
-    },
-    onOpenUrretxuMap: () => openUrretxuMap(),
-    onToggleViewMode: () => {
-      if (!controller) return;
-      controller.toggleViewMode();
-    },
-    onSetViewMode: (mode) => {
-      if (!controller) return;
-      controller.setViewMode(mode);
-    },
-    onSetTimeOfDay: (mode) => {
-      applyTimeOfDay(mode, true);
-    },
-    onSetWeather: (w) => {
-      applyWeather(w, true);
-    },
-    onToggleMuted: () => {
-      if (!spatialAudio) return;
-      const next = !spatialAudio.isMuted();
-      spatialAudio.setMuted(next);
-      hud.setMuted?.(next);
-      tryUnlockAudio();
-    },
-    onSetMusicEnabled: (en) => {
-      if (!spatialAudio) return;
-      spatialAudio.setMusicEnabled(en);
-      hud.setMusicEnabled?.(en);
-      tryUnlockAudio();
-    },
-    onTriggerBell: async () => {
-      if (!spatialAudio) return;
-      await tryUnlockAudio();
-      spatialAudio.triggerBell();
-    },
-    onToggleDrone: () => {
-      toggleDrone();
-    },
-    onOpenPhotoMode: () => {
-      photoMode?.open();
-    },
-    onStartFireworks: () => {
-      fireworks?.startShow(18);
-    },
-    onSetLens: (lens) => {
-      applyLens(lens, true);
-    },
-    onToggleLens: () => {
-      if (!plazaScene) return;
-      const next = plazaScene.getLens() === '0.5x' ? '1x' : '0.5x';
-      applyLens(next, true);
-    },
-    onTeleport: (landmarkId) => {
-      teleportById(landmarkId);
-    },
-    onToggleTouch: () => {
-      if (!touchControls) return;
-      const next = touchControls.toggle();
-      hud.setTouchEnabled(next);
-      if (next && controller?.isLocked()) {
-        controller.unlockPointer();
-      }
-      hud.showToast(next ? 'Ukipen-kontrolak aktibatuta' : 'Ukipen-kontrolak ezkutatuta');
-    },
-    onModalOpenChange: (isOpen) => {
-      hudModalOpen = Boolean(isOpen);
-      syncModalState();
-    },
-  });
-
-  // Keep all Liquid Glass HUD chrome suppressed (pure 3D world + minimal typographic back link)
-  hud.setChromeHidden?.(true);
-
-  function toggleBenchSit() {
-    if (!ready || !controller || urretxuMapOpen || introFlyIn?.isActive() || droneCamera?.isActive()) {
-      return;
-    }
-    if (controller.getIsSitting?.()) {
-      controller.exitSit();
-      return;
-    }
-    const st = controller.getState();
-    const bench = findNearestBench(st.x, st.z, 2.25, activeSceneId);
-    if (bench) {
-      controller.enterSit(bench);
-    }
-  }
-
-  minimalWorldUi = createMinimalWorldUi(hudRoot, {
-    onOpenMap: () => openUrretxuMap(),
-    onSitToggle: () => toggleBenchSit(),
-  });
-
-  const handOverlayRoot = document.getElementById('hand-overlay-root') || hudRoot;
-  handOverlay = createHandOverlay3D(handOverlayRoot, {
-    modelUrl: './models/rigged_hand.glb',
-    onLandmarks: (multiHandLandmarks) => {
-      navController?.updateLandmarks?.(multiHandLandmarks);
-    },
-    onModeChange: (mode) => {
-      navController?.setMode?.(mode);
-    },
-  });
-  handOverlay.setSuspended(false);
-  // Request camera permission automatically so the top-left 3D hand mirrors live motion immediately
-  setTimeout(() => {
-    handOverlay?.startCamera?.();
-  }, 350);
-
-  let urretxuMapRoot = document.getElementById('urretxu-map-root');
-  if (!urretxuMapRoot) {
-    urretxuMapRoot = document.createElement('div');
-    urretxuMapRoot.id = 'urretxu-map-root';
-    document.body.appendChild(urretxuMapRoot);
-  }
-
-  urretxuMap = createUrretxuMap({
-    root: urretxuMapRoot,
-    onSelectLocation: enterLocation,
-  });
-  urretxuMap.show();
-  urretxuMapOpen = true;
-
-  function setLoadProgress(pct, label) {
-    hud.setLoadingProgress(pct, label);
-    urretxuMap?.setLoadState({ ready, progress: pct, label });
-  }
-
-  try {
-    setLoadProgress(5, '3D motorra abiarazten…');
-
-    plazaScene = createPlazaScene({
-      canvas,
-      onProgress: (pct) => {
-        const mapped = 15 + Math.round(Math.max(0, Math.min(100, pct)) * 0.7);
-        setLoadProgress(mapped, `Iparragirre Plaza deskargatzen (${Math.round(pct)}%)…`);
-      },
-    });
-
-    // Create the audio graph before the 3D model finishes loading. This
-    // preserves the user gesture on the introductory map for mobile audio.
-    spatialAudio = createSpatialAudio({ scene: plazaScene.scene, camera: plazaScene.camera });
-    hud.setMusicEnabled?.(true);
-    if (pendingAudioUnlock) {
-      tryUnlockAudio();
-    }
-
-    controller = new WalkController({
-      camera: plazaScene.camera,
-      domElement: canvas,
-      scene: plazaScene.scene,
-    });
-    controller.setAudioCallbacks({
-      onFootstep: (opts) => spatialAudio?.playFootstep?.(opts),
-      onJump: () => spatialAudio?.playJump?.(),
-      onLand: (impact) => spatialAudio?.playLandThud?.(impact),
-      onSitChange: (sittingDown) => spatialAudio?.playSitSound?.(sittingDown),
-    });
-
-    navController = new HandNavigationController({
-      camera: plazaScene.camera,
-      mode: 'single',
-      onStateChange: (navState) => {
-        handOverlay?.setNavigationState?.(navState);
-      },
-      onToggleDayNight: () => {
-        if (!ready || !plazaScene) return;
-        const current = plazaScene.getTimeOfDay();
-        const next = TIME_ORDER[(TIME_ORDER.indexOf(current) + 1) % TIME_ORDER.length];
-        applyTimeOfDay(next, true);
-      },
-      onWave: () => {
-        if (!ready || !controller) return;
-        controller.triggerWave();
-      },
-    });
-
-    touchControls = createTouchControls(hudRoot, {
-      onMove: (vec) => controller.setVirtualInput(vec),
-      onLookDelta: (dx, dy) => controller.addLookDelta(dx, dy),
-      onLookEnd: () => controller.endTouchLook(),
-      onJump: () => controller.triggerJump(),
-      onToggleView: () => controller.toggleViewMode(),
-      onInteract: () => {
-        if (infoPoints) {
-          infoPoints.openActivePoint();
-        }
-      },
-      onPinchLens: (lens) => {
-        if (plazaScene && plazaScene.getLens() !== lens) {
+      hud = createHUD(hudRoot, {
+        onStart: () => {
+          if (!ready || !controller) return;
+          if (touchControls?.isEnabled()) {
+            return;
+          }
+          controller.lockPointer();
+        },
+        onOpenUrretxuMap: () => openUrretxuMap(),
+        onToggleViewMode: () => {
+          if (!controller) return;
+          controller.toggleViewMode();
+        },
+        onSetViewMode: (mode) => {
+          if (!controller) return;
+          controller.setViewMode(mode);
+        },
+        onSetTimeOfDay: (mode) => {
+          applyTimeOfDay(mode, true);
+        },
+        onSetWeather: (w) => {
+          applyWeather(w, true);
+        },
+        onToggleMuted: () => {
+          if (!spatialAudio) return;
+          const next = !spatialAudio.isMuted();
+          spatialAudio.setMuted(next);
+          hud.setMuted?.(next);
+          tryUnlockAudio();
+        },
+        onSetMusicEnabled: (en) => {
+          if (!spatialAudio) return;
+          spatialAudio.setMusicEnabled(en);
+          hud.setMusicEnabled?.(en);
+          tryUnlockAudio();
+        },
+        onTriggerBell: async () => {
+          if (!spatialAudio) return;
+          await tryUnlockAudio();
+          spatialAudio.triggerBell();
+        },
+        onToggleDrone: () => {
+          toggleDrone();
+        },
+        onOpenPhotoMode: () => {
+          openPhotoModeNow();
+        },
+        onStartFireworks: () => {
+          startFireworksShow(18);
+        },
+        onSetLens: (lens) => {
           applyLens(lens, true);
+        },
+        onToggleLens: () => {
+          if (!plazaScene) return;
+          const next = plazaScene.getLens() === '0.5x' ? '1x' : '0.5x';
+          applyLens(next, true);
+        },
+        onTeleport: (landmarkId) => {
+          teleportById(landmarkId);
+        },
+        onToggleTouch: async () => {
+          const tc = await ensureTouchControls();
+          if (!tc) return;
+          const next = tc.toggle();
+          hud.setTouchEnabled(next);
+          if (next && controller?.isLocked()) {
+            controller.unlockPointer();
+          }
+          hud.showToast(next ? 'Ukipen-kontrolak aktibatuta' : 'Ukipen-kontrolak ezkutatuta');
+        },
+        onModalOpenChange: (isOpen) => {
+          hudModalOpen = Boolean(isOpen);
+          syncModalState();
+        },
+      });
+
+      // Keep all Liquid Glass HUD chrome suppressed (pure 3D world + minimal typographic back link)
+      hud.setChromeHidden?.(true);
+
+      minimalWorldUi = createMinimalWorldUi(hudRoot, {
+        onOpenMap: () => openUrretxuMap(),
+        onSitToggle: () => toggleBenchSit(),
+      });
+
+      plazaScene = createPlazaScene({
+        canvas,
+        onProgress: (pct) => {
+          const mapped = 15 + Math.round(Math.max(0, Math.min(100, pct)) * 0.72);
+          setLoadProgress(mapped, `${activeLoadingLabel} deskargatzen (${Math.round(pct)}%)…`, false);
+        },
+      });
+
+      controller = new WalkController({
+        camera: plazaScene.camera,
+        domElement: canvas,
+        scene: plazaScene.scene,
+      });
+      controller.setAudioCallbacks({
+        onFootstep: (opts) => spatialAudio?.playFootstep?.(opts),
+        onJump: () => spatialAudio?.playJump?.(),
+        onLand: (impact) => spatialAudio?.playLandThud?.(impact),
+        onSitChange: (sittingDown) => spatialAudio?.playSitSound?.(sittingDown),
+      });
+
+      introFlyIn = createIntroFlyIn({
+        camera: plazaScene.camera,
+        controller,
+        renderer: plazaScene.renderer,
+        onDroneWind: (intensity) => spatialAudio?.setDroneWind?.(intensity),
+        onComplete: () => {
+          syncModalState();
+          minimalWorldUi?.show({ showHint: true });
+          spatialAudio?.triggerBell?.();
+        },
+      });
+
+      // Only load touch controls on actual touch/mobile devices (zero desktop cost)
+      if (isTouchDevice()) {
+        ensureTouchControls();
+      } else {
+        hud.setTouchEnabled(false);
+      }
+
+      controller.onLockChange((locked) => {
+        hud.setLocked(locked);
+      });
+
+      controller.onViewModeChange((mode) => {
+        hud.setViewMode(mode);
+        touchControls?.setViewMode(mode);
+        hud.showToast(mode === 'third' ? 'Ikuspegia: 3. Pertsona' : 'Ikuspegia: 1. Pertsona');
+      });
+
+      // Click on canvas without dragging enters Pointer Lock on desktop
+      let downX = 0;
+      let downY = 0;
+      let downTime = 0;
+      canvas.addEventListener(
+        'pointerdown',
+        (e) => {
+          if (e.pointerType !== 'mouse' || e.button !== 0) return;
+          downX = e.clientX;
+          downY = e.clientY;
+          downTime = performance.now();
+        },
+        { passive: true }
+      );
+      canvas.addEventListener(
+        'pointerup',
+        (e) => {
+          if (
+            !ready ||
+            e.pointerType !== 'mouse' ||
+            e.button !== 0 ||
+            controller.isLocked() ||
+            touchControls?.isEnabled() ||
+            urretxuMapOpen ||
+            hudModalOpen ||
+            poiModalOpen ||
+            photoModeOpen ||
+            droneCamera?.isActive() ||
+            introFlyIn?.isActive()
+          ) {
+            return;
+          }
+          const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+          const elapsed = performance.now() - downTime;
+          if (dist < 5 && elapsed < 260) {
+            controller.lockPointer();
+          }
+        },
+        { passive: true }
+      );
+
+      // Global keyboard shortcuts for landmarks (1-9), lighting (L), lens (Z), audio (M/K), photo (P), drone (B), weather (G), bench (F), reset (R)
+      window.addEventListener('keydown', (e) => {
+        if (
+          introFlyIn?.isActive() &&
+          introFlyIn.getProgress() > 0.72 &&
+          ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].includes(e.code)
+        ) {
+          introFlyIn.finish();
+          return;
         }
-      },
-    });
-
-    hud.setTouchEnabled(touchControls.isEnabled());
-    syncModalState();
-
-    infoPoints = createInfoPoints({
-      scene: plazaScene.scene,
-      hudRoot,
-      onOpenChange: (isOpen) => {
-        poiModalOpen = Boolean(isOpen);
-        if (poiModalOpen && controller.isLocked()) {
-          controller.unlockPointer();
-        }
-        syncModalState();
-      },
-      onProximityChange: (poi) => {
-        touchControls.setNearbyPoi(poi);
-      },
-    });
-
-    controller.onLockChange((locked) => {
-      hud.setLocked(locked);
-    });
-
-    controller.onViewModeChange((mode) => {
-      hud.setViewMode(mode);
-      touchControls.setViewMode(mode);
-      hud.showToast(mode === 'third' ? 'Ikuspegia: 3. Pertsona' : 'Ikuspegia: 1. Pertsona');
-    });
-
-    // Click on canvas without dragging enters Pointer Lock on desktop (skipped in touch mode or open modals)
-    let downX = 0;
-    let downY = 0;
-    let downTime = 0;
-    canvas.addEventListener(
-      'pointerdown',
-      (e) => {
-        if (e.pointerType !== 'mouse' || e.button !== 0) return;
-        downX = e.clientX;
-        downY = e.clientY;
-        downTime = performance.now();
-      },
-      { passive: true }
-    );
-    canvas.addEventListener(
-      'pointerup',
-      (e) => {
         if (
           !ready ||
-          e.pointerType !== 'mouse' ||
-          e.button !== 0 ||
-          controller.isLocked() ||
-          touchControls.isEnabled() ||
+          e.repeat ||
           urretxuMapOpen ||
-          hudModalOpen ||
           poiModalOpen ||
-          photoModeOpen ||
-          droneCamera?.isActive() ||
-          introFlyIn?.isActive()
+          introFlyIn?.isActive() ||
+          isEditableTarget(e.target)
         ) {
           return;
         }
-        const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
-        const elapsed = performance.now() - downTime;
-        if (dist < 5 && elapsed < 260) {
-          controller.lockPointer();
-        }
-      },
-      { passive: true }
-    );
 
-    // Global keyboard shortcuts for landmarks (1-4), lighting (L), lens (Z), audio (M/K), photo (P), drone (B), weather (G)
-    window.addEventListener('keydown', (e) => {
-      if (
-        introFlyIn?.isActive() &&
-        introFlyIn.getProgress() > 0.72 &&
-        ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].includes(e.code)
-      ) {
-        introFlyIn.finish();
-        return;
-      }
-      if (!ready || e.repeat || urretxuMapOpen || poiModalOpen || introFlyIn?.isActive() || isEditableTarget(e.target)) return;
-
-      if (metadata?.landmarks) {
-        const digitMatch = /^Digit([1-9])$/.exec(e.code);
-        if (digitMatch) {
-          const key = digitMatch[1];
-          const lm = metadata.landmarks.find((item) => String(item.key) === key);
-          if (lm) {
-            teleportById(lm.id);
+        if (metadata?.landmarks) {
+          const digitMatch = /^Digit([1-9])$/.exec(e.code);
+          if (digitMatch) {
+            const key = digitMatch[1];
+            const lm = metadata.landmarks.find((item) => String(item.key) === key);
+            if (lm) {
+              teleportById(lm.id);
+            }
+            return;
           }
+        }
+
+        if (e.code === 'KeyL') {
+          const current = plazaScene.getTimeOfDay();
+          const next = TIME_ORDER[(TIME_ORDER.indexOf(current) + 1) % TIME_ORDER.length];
+          applyTimeOfDay(next, true);
           return;
         }
-      }
 
-      if (e.code === 'KeyL') {
-        const current = plazaScene.getTimeOfDay();
-        const next = TIME_ORDER[(TIME_ORDER.indexOf(current) + 1) % TIME_ORDER.length];
-        applyTimeOfDay(next, true);
-        return;
-      }
+        if (e.code === 'KeyZ') {
+          const next = plazaScene.getLens() === '0.5x' ? '1x' : '0.5x';
+          applyLens(next, true);
+          return;
+        }
 
-      if (e.code === 'KeyZ') {
-        const next = plazaScene.getLens() === '0.5x' ? '1x' : '0.5x';
-        applyLens(next, true);
-        return;
-      }
+        if (e.code === 'KeyM') {
+          if (!spatialAudio) return;
+          const next = !spatialAudio.isMuted();
+          spatialAudio.setMuted(next);
+          hud.setMuted?.(next);
+          tryUnlockAudio();
+          hud.showToast(next ? 'Soinua isilduta' : 'Soinua aktibatuta');
+          return;
+        }
 
-      if (e.code === 'KeyM') {
-        if (!spatialAudio) return;
-        const next = !spatialAudio.isMuted();
-        spatialAudio.setMuted(next);
-        hud.setMuted?.(next);
+        if (e.code === 'KeyP') {
+          togglePhotoMode();
+          return;
+        }
+
+        if (e.code === 'KeyB') {
+          toggleDrone();
+          return;
+        }
+
+        if (e.code === 'KeyG') {
+          const current = weatherAtmosphere ? weatherAtmosphere.getWeather() : currentWeather;
+          const next = WEATHER_ORDER[(WEATHER_ORDER.indexOf(current) + 1) % WEATHER_ORDER.length];
+          applyWeather(next, true);
+          return;
+        }
+
+        if (e.code === 'KeyF') {
+          toggleBenchSit();
+          return;
+        }
+
+        if (e.code === 'KeyR') {
+          const cfg = SCENE_CONFIGS[activeSceneId] || SCENE_CONFIGS['iparragirre-plaza'];
+          controller?.spawn?.(metadata?.spawn || cfg.fallbackSpawn);
+          hud?.showToast?.('Kamera berrezarrita');
+          return;
+        }
+
+        if (e.code === 'KeyK') {
+          if (!spatialAudio) return;
+          tryUnlockAudio().then(() => {
+            spatialAudio?.triggerBell();
+          });
+        }
+      });
+
+      window.addEventListener(
+        'resize',
+        () => {
+          plazaScene?.resize();
+        },
+        { passive: true }
+      );
+
+      syncModalState();
+    })().catch((err) => {
+      coreEnginePromise = null;
+      throw err;
+    });
+
+    return coreEnginePromise;
+  }
+
+  // ============================================================================
+  // 4. Deferred Ambient, Life, Weather, Night, Audio & POI Subsystems
+  //    Loaded asynchronously AFTER the chosen plaza GLB + first 3D frame render!
+  // ============================================================================
+  function ensureDeferredSubsystems() {
+    if (deferredSubsystemsPromise) return deferredSubsystemsPromise;
+    if (!plazaScene || !loadedRoot) return Promise.resolve();
+
+    deferredSubsystemsPromise = (async () => {
+      const [
+        { createVoxelPigeons },
+        { createVoxelNpcs },
+        { createPlazaPets },
+        { createPlazaLivingDetails },
+        { createInfoPoints },
+        { createSpatialAudio },
+        { createWeatherAtmosphere },
+        { createWeatherParticles },
+        { createNightMagicVfx },
+        { createNightWindows },
+        { createSunsetGodRays },
+      ] = await Promise.all([
+        import('./life/voxelPigeons.js'),
+        import('./life/voxelNpcs.js'),
+        import('./life/plazaPets.js'),
+        import('./life/plazaLivingDetails.js'),
+        import('./poi/infoPoints.js'),
+        import('./audio/spatialAudio.js'),
+        import('./weather/weatherAtmosphere.js'),
+        import('./weather/weatherParticles.js'),
+        import('./night/nightMagicVfx.js'),
+        import('./night/nightWindows.js'),
+        import('./scene/sunsetGodRays.js'),
+      ]);
+
+      createNightWindowsFn = createNightWindows;
+      const root = loadedRoot;
+      const mobile = isMobileDevice();
+
+      spatialAudio = createSpatialAudio({ scene: plazaScene.scene, camera: plazaScene.camera });
+      spatialAudio.setRoot?.(root);
+      spatialAudio.setTimeOfDay?.(currentTimeOfDay);
+      spatialAudio.setWeather?.(currentWeather);
+      hud?.setMusicEnabled?.(true);
+      if (pendingAudioUnlock) {
         tryUnlockAudio();
-        hud.showToast(next ? 'Soinua isilduta' : 'Soinua aktibatuta');
-        return;
       }
 
-      if (e.code === 'KeyP') {
-        if (!photoMode) return;
-        if (photoMode.isOpen()) {
-          photoMode.close();
-        } else {
-          photoMode.open();
-        }
-        return;
-      }
+      infoPoints = createInfoPoints({
+        scene: plazaScene.scene,
+        hudRoot,
+        onOpenChange: (isOpen) => {
+          poiModalOpen = Boolean(isOpen);
+          if (poiModalOpen && controller?.isLocked()) {
+            controller.unlockPointer();
+          }
+          syncModalState();
+        },
+        onProximityChange: (poi) => {
+          touchControls?.setNearbyPoi?.(poi);
+        },
+      });
+      infoPoints.setTimeOfDay?.(currentTimeOfDay);
 
-      if (e.code === 'KeyB') {
-        toggleDrone();
-        return;
-      }
+      voxelPigeons = createVoxelPigeons({
+        scene: plazaScene.scene,
+        onTakeoff: (pos, intensity) => spatialAudio?.playPigeonTakeoff?.(pos, intensity),
+        onCoo: (pos) => spatialAudio?.playPigeonCoo?.(pos),
+      });
+      voxelNpcs = createVoxelNpcs({ scene: plazaScene.scene, camera: plazaScene.camera, hudRoot });
+      plazaLivingDetails = createPlazaLivingDetails({
+        scene: plazaScene.scene,
+        root,
+        isMobile: mobile,
+      });
+      plazaPets = createPlazaPets({ scene: plazaScene.scene });
+      weatherParticles = createWeatherParticles({ scene: plazaScene.scene, isMobile: mobile });
+      weatherAtmosphere = createWeatherAtmosphere({ scene: plazaScene.scene, root });
+      nightMagicVfx = createNightMagicVfx({ scene: plazaScene.scene });
+      nightWindows = createNightWindows({ root });
+      sunsetGodRays = createSunsetGodRays({
+        scene: plazaScene.scene,
+        isMobile: mobile,
+      });
 
-      if (e.code === 'KeyG') {
-        const current = weatherAtmosphere ? weatherAtmosphere.getWeather() : 'clear';
-        const next = WEATHER_ORDER[(WEATHER_ORDER.indexOf(current) + 1) % WEATHER_ORDER.length];
-        applyWeather(next, true);
-        return;
+      // Sync deferred subsystems to the active scene, lighting & weather
+      applyLocationExtrasVisibility(activeSceneId || 'iparragirre-plaza');
+      sunsetGodRays?.setImmediate?.(currentTimeOfDay === 'sunset');
+      nightWindows?.update?.(2.0, { timeOfDay: currentTimeOfDay });
+      weatherParticles?.setWeather?.(currentWeather);
+      weatherAtmosphere?.setWeather?.(currentWeather);
+      if (photoModeOpen) {
+        voxelNpcs?.setHidden?.(true);
       }
-
-      if (e.code === 'KeyF') {
-        toggleBenchSit();
-        return;
-      }
-
-      if (e.code === 'KeyR') {
-        if (navController) {
-          navController.reset();
-        }
-        const cfg = SCENE_CONFIGS[activeSceneId] || SCENE_CONFIGS['iparragirre-plaza'];
-        controller?.spawn?.(metadata?.spawn || cfg.fallbackSpawn);
-        wasHandNavActive = false;
-        hud?.showToast?.('Kamera berrezarrita');
-        return;
-      }
-
-      if (e.code === 'KeyK') {
-        if (!spatialAudio) return;
-        tryUnlockAudio().then(() => {
-          spatialAudio?.triggerBell();
-        });
-      }
+    })().catch((err) => {
+      deferredSubsystemsPromise = null;
+      console.error('[PlazaWalkthrough] Error loading deferred subsystems:', err);
     });
 
-    // 1. Load metadata JSON
-    setLoadProgress(10, 'Mapa eta interesguneak kargatzen…');
-    const metaResp = await fetch('./models/plaza_metadata.json');
-    if (!metaResp.ok) {
-      throw new Error(`Ezin izan da plaza_metadata.json kargatu (HTTP ${metaResp.status})`);
+    return deferredSubsystemsPromise;
+  }
+
+  // ============================================================================
+  // 5. Smart On-Demand Plaza Loading (zero wasted download of unselected plaza)
+  // ============================================================================
+  async function loadOrSwitchScene(sceneId) {
+    const targetId = SCENE_CONFIGS[sceneId] ? sceneId : 'iparragirre-plaza';
+    if (targetId === activeSceneId && ready) {
+      return;
     }
-    metadata = await metaResp.json();
-    metadataCache.set('iparragirre-plaza', metadata);
 
-    // 2. Load GLB scene
-    setLoadProgress(15, 'Iparragirre Plazaren geometria kargatzen…');
-    const { root } = await plazaScene.loadPlaza('./models/plaza.glb', metadata);
+    const cfg = SCENE_CONFIGS[targetId];
+    const isFirstLoad = !ready;
+    activeLoadingLabel = cfg.label;
+    setLoadProgress(10, `${cfg.label} kargatzen…`, false);
 
-    // 2b. Initialize audio, life, weather, night VFX, gameplay, and photo mode
-    spatialAudio.setRoot?.(root);
-    voxelPigeons = createVoxelPigeons({
-      scene: plazaScene.scene,
-      onTakeoff: (pos, intensity) => spatialAudio?.playPigeonTakeoff?.(pos, intensity),
-      onCoo: (pos) => spatialAudio?.playPigeonCoo?.(pos),
-    });
-    voxelNpcs = createVoxelNpcs({ scene: plazaScene.scene, camera: plazaScene.camera, hudRoot });
-    plazaLivingDetails = createPlazaLivingDetails({
-      scene: plazaScene.scene,
-      root,
-      isMobile: isMobileDevice(),
-    });
-    plazaPets = createPlazaPets({ scene: plazaScene.scene });
-    weatherParticles = createWeatherParticles({ scene: plazaScene.scene, isMobile: isMobileDevice() });
-    weatherAtmosphere = createWeatherAtmosphere({ scene: plazaScene.scene, root });
-    nightMagicVfx = createNightMagicVfx({ scene: plazaScene.scene });
-    nightWindows = createNightWindows({ root });
-    fireworks = createFireworks({
-      scene: plazaScene.scene,
-      onBurst: () => spatialAudio?.playFireworkPop(),
-    });
-    musicHunt = createMusicHunt({
-      scene: plazaScene.scene,
-      hudRoot,
-      onCollect: (count, total) => {
-        spatialAudio?.playNoteChime(count - 1);
-        hud.showToast(`Nota aurkitua (${count}/${total})`);
-      },
-      onComplete: () => {
-        fireworks?.startShow(18);
-        hud.setFireworksUnlocked?.(true);
-        hud.showToast('Zorionak! Iparragirreren 5 notak aurkitu dituzu!');
-      },
-    });
-    musicHunt.setHidden(true);
-    sunsetGodRays = createSunsetGodRays({
-      scene: plazaScene.scene,
-      isMobile: isMobileDevice(),
-    });
-    introFlyIn = createIntroFlyIn({
-      camera: plazaScene.camera,
-      controller,
-      renderer: plazaScene.renderer,
-      onDroneWind: (intensity) => spatialAudio?.setDroneWind?.(intensity),
-      onComplete: () => {
-        syncModalState();
-        minimalWorldUi?.show({ showHint: true });
-        spatialAudio?.triggerBell?.();
-      },
-    });
-    droneCamera = createDroneCamera({
-      camera: plazaScene.camera,
-      domElement: canvas,
-      hudRoot,
-      onExit: () => {
-        hud.setDroneActive?.(false);
-        syncModalState();
-      },
-    });
-    photoMode = createPhotoMode({
-      hudRoot,
-      renderer: plazaScene.renderer,
-      scene: plazaScene.scene,
-      camera: plazaScene.camera,
-      onOpenChange: (open) => {
-        photoModeOpen = Boolean(open);
-        if (photoModeOpen && controller.isLocked()) {
-          controller.unlockPointer();
-        }
-        hud.setChromeHidden?.(true);
-        voxelNpcs?.setHidden(photoModeOpen);
-        musicHunt?.setHidden(true);
-        syncModalState();
-      },
-      onToggleLens: () => {
-        if (!plazaScene) return;
-        const next = plazaScene.getLens() === '0.5x' ? '1x' : '0.5x';
-        applyLens(next, true);
-        return next;
-      },
-      getState: () => ({
-        timeOfDay: plazaScene.getTimeOfDay(),
-        weather: weatherAtmosphere ? weatherAtmosphere.getWeather() : 'clear',
-        lens: plazaScene.getLens(),
-      }),
-    });
+    // Fetch metadata JSON (cached if prefetched) and load ONLY the chosen plaza GLB
+    const nextMeta = await fetchSceneMetadata(targetId);
+    setLoadProgress(15, `${cfg.label} deskargatzen…`, false);
+    const { root } = await plazaScene.loadPlaza(cfg.glbUrl, nextMeta);
 
-    // 3. Build BVH collision mesh
-    setLoadProgress(90, 'Plazaren talkak prestatzen…');
+    metadata = nextMeta;
+    activeSceneId = targetId;
+    loadedRoot = root;
+
+    if (controller.getIsSitting?.()) {
+      controller.exitSit();
+    }
+
+    setLoadProgress(90, 'Plazaren talkak prestatzen…', false);
     await new Promise((r) => requestAnimationFrame(r));
     controller.buildCollider(root, metadata);
 
-    // 4. Spawn player at verified open plaza spot with iPhone 0.5x ultra-wide default
-    setLoadProgress(98, 'Ibilaldia prestatzen…');
-    applyLens('0.5x', false);
-    const defaultSpawn = metadata.spawn || { position: [-3.2, 1.7, 9.5], lookAt: [1.5, 4.2, -4.5] };
-    controller.spawn(defaultSpawn);
-    syncNavMapConfig(metadata, defaultSpawn);
+    setLoadProgress(97, 'Ibilaldia prestatzen…', false);
+    if (isFirstLoad) {
+      applyLens('0.5x', false);
+    }
+    const spawnCfg = metadata?.spawn || cfg.fallbackSpawn;
+    controller.spawn(spawnCfg);
 
-    // Initial lighting (Ilunabarra / Sunset by default, immediate so frame 0 is golden twilight), weather & prime aerial drone overview
-    applyTimeOfDay('sunset', false, true);
-    sunsetGodRays?.setImmediate(true);
-    nightWindows?.update(2.0, { timeOfDay: 'sunset' });
-    applyWeather('clear', false);
+    // Sync already-loaded deferred subsystems if switching scenes later
+    spatialAudio?.setRoot?.(root);
+    if (createNightWindowsFn) {
+      nightWindows?.dispose?.();
+      nightWindows = createNightWindowsFn({ root });
+    }
+    applyLocationExtrasVisibility(targetId);
+
+    // Sync unified 360° sky, lighting, shadow map & compile shaders BEFORE revealing canvas
+    const targetTime = isFirstLoad ? 'sunset' : plazaScene.getTimeOfDay();
+    applyTimeOfDay(targetTime, false, true);
+    if (isFirstLoad) {
+      applyWeather(currentWeather, false);
+    }
+    sunsetGodRays?.setImmediate?.(targetTime === 'sunset');
+    nightWindows?.update?.(2.0, { timeOfDay: targetTime });
+    plazaScene.renderer.shadowMap.needsUpdate = true;
+    plazaScene.renderer.compile(plazaScene.scene, plazaScene.camera);
+
     const initialMode = controller.getState().viewMode;
-    hud.setViewMode(initialMode);
-    touchControls.setViewMode(initialMode);
-    introFlyIn.prime(defaultSpawn);
+    hud?.setViewMode?.(initialMode);
+    touchControls?.setViewMode?.(initialMode);
+
+    introFlyIn.prime(spawnCfg);
     plazaScene.resize();
     plazaScene.renderer.render(plazaScene.scene, plazaScene.camera);
     introFlyIn.warmUp(plazaScene.renderer, plazaScene.scene, plazaScene.camera);
 
     ready = true;
-    hud.setLoadingProgress(100, 'Plaza prest dago');
-    hud.setReady(metadata);
-    urretxuMap?.setLoadState({ ready: true, progress: 100, label: 'Plaza prest dago' });
-    if (pendingEnterPin && urretxuMapOpen) {
-      const pinToEnter = pendingEnterPin;
-      pendingEnterPin = null;
-      enterLocation(pinToEnter);
+    if (window.__PLAZA_APP__) {
+      window.__PLAZA_APP__.metadata = metadata;
     }
+    hud?.setLoadingProgress?.(100, 'Plaza prest dago');
+    hud?.setReady?.(metadata);
+    urretxuMap.setLoadState({ ready: true, progress: 100, label: 'Plaza prest dago' });
+  }
 
-    // Expose read-only diagnostic handle for QA inspection
-    window.__PLAZA_APP__ = {
-      getState: () => controller.getState(),
-      getTimeOfDay: () => plazaScene.getTimeOfDay(),
-      setTimeOfDay: (m) => applyTimeOfDay(m, false),
-      getWeather: () => (weatherAtmosphere ? weatherAtmosphere.getWeather() : 'clear'),
-      setWeather: (w) => applyWeather(w, false),
-      setMuted: (muted) => {
-        if (!spatialAudio) return;
-        const next = Boolean(muted);
-        spatialAudio.setMuted(next);
-        hud.setMuted?.(next);
-      },
-      toggleDrone: () => toggleDrone(),
-      openPhotoMode: () => photoMode?.open(),
-      openUrretxuMap: () => openUrretxuMap(),
-      isUrretxuMapOpen: () => Boolean(urretxuMap?.isVisible()),
-      getActiveSceneId: () => activeSceneId,
-      enterLocationBySceneId: (sceneId) =>
-        enterLocation({ available: true, sceneId }),
-      startFireworks: (durationSec = 18) => fireworks?.startShow(durationSec),
-      getLens: () => plazaScene.getLens(),
-      setLens: (l) => applyLens(l, false),
-      getCurrentDpr: () => plazaScene.getCurrentDpr(),
-      setViewMode: (m) => controller.setViewMode(m),
-      teleport: (id) => teleportById(id),
-      openInfo: (id) => (id ? infoPoints.openById(id) : infoPoints.openActivePoint()),
-      closeInfo: () => infoPoints.closeModal(),
-      getActivePoi: () => infoPoints.getActivePoint(),
-      setTouchEnabled: (en) => {
-        touchControls.setEnabled(en);
-        hud.setTouchEnabled(touchControls.isEnabled());
-      },
-      handOverlay,
-      navController,
-      metadata,
-    };
+  async function enterLocation(pin) {
+    if (!pin?.available || switchingScene) return;
 
-    // Main animation loop (pre-allocated scratch objects for zero per-frame allocations)
+    // Invoke synchronously inside the user gesture for reliable mobile Web Audio unlock
+    const unlockPromise = tryUnlockAudio();
+    switchingScene = true;
+
+    const targetSceneId = SCENE_CONFIGS[pin.sceneId] ? pin.sceneId : 'iparragirre-plaza';
+    const cfg = SCENE_CONFIGS[targetSceneId];
+
+    try {
+      setLoadProgress(5, `${cfg.label} abiarazten…`, false);
+      await ensureCoreEngine();
+
+      // Keep all Liquid Glass HUD chrome completely hidden
+      hud?.setChromeHidden?.(true);
+      hud?.dismissIntro?.();
+      minimalWorldUi?.hide?.();
+
+      if (controller?.isLocked()) {
+        controller.unlockPointer();
+      }
+
+      if (targetSceneId !== activeSceneId || !ready) {
+        await loadOrSwitchScene(targetSceneId);
+      }
+
+      // Prime and render frame 0 of the TARGET plaza while the 2D Urretxu map is still opaque
+      const spawnCfg = metadata?.spawn || cfg.fallbackSpawn;
+      introFlyIn?.prime?.(spawnCfg);
+      if (plazaScene) {
+        plazaScene.renderer.render(plazaScene.scene, plazaScene.camera);
+      }
+
+      startAnimationLoop();
+
+      // Smoothly dive and fade out the 2D map revealing the already-rendered target plaza frame 0
+      if (urretxuMap?.playDiveAndHide) {
+        await urretxuMap.playDiveAndHide(targetSceneId);
+      } else {
+        urretxuMap?.hide();
+      }
+
+      introFlyIn?.start(spawnCfg);
+      urretxuMapOpen = false;
+      syncModalState();
+
+      // Load ambient life, weather, night VFX, audio & POIs asynchronously AFTER first 3D frame is visible
+      requestAnimationFrame(() => {
+        ensureDeferredSubsystems();
+      });
+    } catch (err) {
+      console.error('[PlazaWalkthrough] Error loading plaza:', err);
+      urretxuMap?.cancelEntering?.();
+      urretxuMap?.setLoadState({ ready: true, progress: 100, label: 'Prest' });
+      hud?.showToast?.('Errorea plaza kargatzean');
+    } finally {
+      switchingScene = false;
+      await unlockPromise;
+    }
+  }
+
+  // ============================================================================
+  // 6. Main 3D Animation Loop (started once first plaza is ready)
+  // ============================================================================
+  function startAnimationLoop() {
+    if (loopStarted || !plazaScene || !controller) return;
+    loopStarted = true;
+
     let lastTime = performance.now();
     let fpsFrames = 0;
     let fpsAccum = 0;
@@ -961,8 +1094,8 @@ async function bootstrap() {
     const frameContext = {
       playerPos: framePlayerPos,
       camera: plazaScene.camera,
-      timeOfDay: 'sunset',
-      weather: 'clear',
+      timeOfDay: currentTimeOfDay,
+      weather: currentWeather,
       isRunning: false,
     };
 
@@ -992,24 +1125,10 @@ async function bootstrap() {
 
       const introRunning = Boolean(introFlyIn && introFlyIn.isActive());
       if (introRunning) {
-        wasHandNavActive = false;
         introFlyIn.update(dt);
       } else if (droneCamera && droneCamera.isActive()) {
-        wasHandNavActive = false;
         droneCamera.update(dt);
-      } else if (navController && navController.hasActiveHand && !poiModalOpen && !photoModeOpen) {
-        if (!wasHandNavActive) {
-          navController.syncFromCamera(plazaScene.camera);
-          wasHandNavActive = true;
-        }
-        navController.update(dt, now);
-        controller.position.x = plazaScene.camera.position.x;
-        controller.position.z = plazaScene.camera.position.z;
-        controller.yaw = navController.camYaw;
-        controller.pitch = navController.camPitch;
-        controller.tickAvatarIdle?.(dt);
       } else {
-        wasHandNavActive = false;
         controller.update(dt);
       }
 
@@ -1020,13 +1139,13 @@ async function bootstrap() {
       framePlayerPos.z = state.z;
       frameContext.camera = plazaScene.camera;
       frameContext.timeOfDay = plazaScene.getTimeOfDay();
-      frameContext.weather = weatherAtmosphere ? weatherAtmosphere.getWeather() : 'clear';
+      frameContext.weather = weatherAtmosphere ? weatherAtmosphere.getWeather() : currentWeather;
       frameContext.isRunning = state.speed > 4.2;
 
       plazaScene.update(dt);
-      nightWindows.update(dt, frameContext);
+      nightWindows?.update(dt, frameContext);
       sunsetGodRays?.update(dt, frameContext);
-      spatialAudio.update(dt, frameContext);
+      spatialAudio?.update(dt, frameContext);
 
       if (introStillActive) {
         // Dedicate remaining frame budget to the 60 FPS drone dive + GPU motion blur + golden god rays
@@ -1039,57 +1158,97 @@ async function bootstrap() {
       const isSittingNow = Boolean(controller.getIsSitting?.());
       const nearBench = isSittingNow
         ? true
-        : Boolean(findNearestBench(state.x, state.z, 2.25, activeSceneId));
+        : Boolean(findNearestBenchFn?.(state.x, state.z, 2.25, activeSceneId || 'iparragirre-plaza'));
       minimalWorldUi?.setBenchPrompt({ visible: nearBench, sitting: isSittingNow });
 
-      voxelPigeons.update(dt, frameContext);
-      voxelNpcs.update(dt, frameContext);
+      voxelPigeons?.update(dt, frameContext);
+      voxelNpcs?.update(dt, frameContext);
       plazaLivingDetails?.update(dt, frameContext);
       plazaPets?.update(dt, frameContext);
       if (isIparragirre) {
-        infoPoints.update(dt, state);
+        infoPoints?.update(dt, state);
       }
 
       // Skip particle simulation when weather has no precipitation
       if (frameContext.weather !== 'clear' && frameContext.weather !== 'fog') {
-        weatherParticles.update(dt, frameContext);
+        weatherParticles?.update(dt, frameContext);
       }
       // Update atmosphere materials/fog only during active weather or clear-settle window
       if (frameContext.weather !== 'clear' || weatherSettlingTimer > 0) {
         if (frameContext.weather === 'clear') {
           weatherSettlingTimer = Math.max(0, weatherSettlingTimer - dt);
         }
-        weatherAtmosphere.update(dt, frameContext);
+        weatherAtmosphere?.update(dt, frameContext);
       }
       // Skip night VFX updates in daytime once hidden
-      if (frameContext.timeOfDay !== 'day' || nightMagicVfx.group?.visible) {
-        nightMagicVfx.update(dt, frameContext);
+      if (frameContext.timeOfDay !== 'day' || nightMagicVfx?.group?.visible) {
+        nightMagicVfx?.update(dt, frameContext);
       }
-      // musicHunt is hidden in minimal world mode — skip per-frame work
-      if (fireworks.isActive()) {
+      if (fireworks?.isActive()) {
         fireworks.update(dt);
       }
 
       plazaScene.renderer.render(plazaScene.scene, plazaScene.camera);
-      hud.updatePlayerState(state, currentFps);
+      hud?.updatePlayerState?.(state, currentFps);
     }
 
     requestAnimationFrame(animate);
-
-    window.addEventListener(
-      'resize',
-      () => {
-        plazaScene.resize();
-      },
-      { passive: true }
-    );
-  } catch (err) {
-    console.error('[PlazaWalkthrough] Errorea abiaraztean:', err);
-    urretxuMap?.hide();
-    urretxuMapOpen = false;
-    syncModalState();
-    hud.showError(err?.message || 'Ustekabeko errorea gertatu da 3D plaza kargatzean.');
   }
+
+  // Expose read-only diagnostic handle for QA inspection
+  window.__PLAZA_APP__ = {
+    getState: () => controller?.getState?.() ?? null,
+    getTimeOfDay: () => plazaScene?.getTimeOfDay?.() ?? currentTimeOfDay,
+    setTimeOfDay: (m) => applyTimeOfDay(m, false),
+    getWeather: () => (weatherAtmosphere ? weatherAtmosphere.getWeather() : currentWeather),
+    setWeather: (w) => applyWeather(w, false),
+    setMuted: (muted) => {
+      if (!spatialAudio) return;
+      const next = Boolean(muted);
+      spatialAudio.setMuted(next);
+      hud?.setMuted?.(next);
+    },
+    toggleDrone: () => toggleDrone(),
+    openPhotoMode: () => openPhotoModeNow(),
+    openUrretxuMap: () => openUrretxuMap(),
+    isUrretxuMapOpen: () => Boolean(urretxuMap?.isVisible()),
+    getActiveSceneId: () => activeSceneId,
+    enterLocationBySceneId: (sceneId) => enterLocation({ available: true, sceneId }),
+    startFireworks: (durationSec = 18) => startFireworksShow(durationSec),
+    getLens: () => plazaScene?.getLens?.() ?? '0.5x',
+    setLens: (l) => applyLens(l, false),
+    getCurrentDpr: () => plazaScene?.getCurrentDpr?.() ?? 1,
+    setViewMode: (m) => controller?.setViewMode?.(m),
+    teleport: (id) => teleportById(id),
+    openInfo: (id) => (id ? infoPoints?.openById?.(id) : infoPoints?.openActivePoint?.()),
+    closeInfo: () => infoPoints?.closeModal?.(),
+    getActivePoi: () => infoPoints?.getActivePoint?.() ?? null,
+    setTouchEnabled: async (en) => {
+      if (en) {
+        const tc = await ensureTouchControls();
+        tc?.setEnabled(true);
+        hud?.setTouchEnabled?.(Boolean(tc?.isEnabled()));
+      } else if (touchControls) {
+        touchControls.setEnabled(false);
+        hud?.setTouchEnabled?.(false);
+      }
+    },
+    metadata,
+  };
+
+  // ============================================================================
+  // 7. Background Warm-up after first 2D Map paint (zero GLB download!)
+  //    Pre-loads core 3D chunks + Draco worker + lightweight JSON metadata.
+  // ============================================================================
+  requestAnimationFrame(() => {
+    setTimeout(() => {
+      ensureCoreEngine().catch((err) => {
+        console.warn('[PlazaWalkthrough] Background 3D warm-up warning:', err);
+      });
+      fetchSceneMetadata('iparragirre-plaza').catch(() => {});
+      fetchSceneMetadata('pagoeta-plaza').catch(() => {});
+    }, 0);
+  });
 }
 
 bootstrap();
