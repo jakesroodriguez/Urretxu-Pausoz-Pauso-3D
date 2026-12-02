@@ -36,8 +36,8 @@ const SCENE_CONFIGS = {
     fallbackSpawn: { position: [-2.0, 1.7, 9.8], lookAt: [1.5, 5.5, -4.0] },
   },
   'santa-barbara': {
-    metaUrl: './models/santa_barbara_metadata.json?v=4',
-    glbUrl: './models/santa_barbara.glb?v=4',
+    metaUrl: './models/santa_barbara_metadata.json?v=5',
+    glbUrl: './models/santa_barbara.glb?v=5',
     label: 'Santa Bárbara',
     fallbackSpawn: { position: [0.5, 0.0, 9.5], lookAt: [0.0, 3.2, -5.0] },
   },
