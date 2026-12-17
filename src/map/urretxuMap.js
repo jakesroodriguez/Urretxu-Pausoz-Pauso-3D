@@ -5,6 +5,7 @@ import {
   URRETXU_SECTOR_DETAILS,
 } from './urretxuMapData.js';
 import {
+  GERNIKAKO_ARBOLA_POINT,
   IPARRAGIRRE_PLAZA_POINT,
   PAGOETA_PLAZA_POINT,
   SANTA_BARBARA_POINT,
@@ -41,6 +42,7 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
     'iparragirre-plaza': IPARRAGIRRE_PLAZA_POINT,
     'pagoeta-plaza': PAGOETA_PLAZA_POINT,
     'santa-barbara': SANTA_BARBARA_POINT,
+    'gernikako-arbola-plaza': GERNIKAKO_ARBOLA_POINT,
   };
   let activeKey = 'urretxu';
   let visible = false;
@@ -87,6 +89,8 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
   const ppy = PAGOETA_PLAZA_POINT.y;
   const sbx = SANTA_BARBARA_POINT.x;
   const sby = SANTA_BARBARA_POINT.y;
+  const gax = GERNIKAKO_ARBOLA_POINT.x;
+  const gay = GERNIKAKO_ARBOLA_POINT.y;
 
   root.classList.add('urretxu-map-root');
   root.innerHTML = `
@@ -214,6 +218,30 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
               <polyline class="um-marker__leader" points="-10,-10 -34,-34 -168,-34" />
               <text class="um-marker__label" x="-168" y="-42">SANTA BÁRBARA</text>
               <text class="um-marker__sublabel" data-marker-status x="-168" y="-21">3D · SARTU ↗</text>
+            </g>
+
+            <!-- Ultra-minimalist architectural marker for Gernikako Arbola Plaza -->
+            <g
+              class="um-marker"
+              data-action="enter-plaza"
+              data-scene-id="gernikako-arbola-plaza"
+              role="button"
+              tabindex="0"
+              aria-label="Gernikako Arbola Plaza — Sakatu 3D plazan sartzeko"
+              transform="translate(${gax}, ${gay})"
+            >
+              <circle class="um-marker__hit" cx="0" cy="0" r="28" />
+              <circle class="um-marker__halo" cx="0" cy="0" r="14" />
+              <line class="um-marker__tick" x1="-19" y1="0" x2="-11" y2="0" />
+              <line class="um-marker__tick" x1="11" y1="0" x2="19" y2="0" />
+              <line class="um-marker__tick" x1="0" y1="-19" x2="0" y2="-11" />
+              <line class="um-marker__tick" x1="0" y1="11" x2="0" y2="19" />
+              <circle class="um-marker__core-outer" cx="0" cy="0" r="6.5" />
+              <circle class="um-marker__core-inner" cx="0" cy="0" r="2.6" />
+
+              <polyline class="um-marker__leader" points="-10,-10 -34,-34 -188,-34" />
+              <text class="um-marker__label" x="-188" y="-42">GERNIKAKO ARBOLA</text>
+              <text class="um-marker__sublabel" data-marker-status x="-188" y="-21">3D · SARTU ↗</text>
             </g>
           </svg>
         </div>
@@ -368,9 +396,11 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
           ? 'SARTU PAGOETA 3Dn'
           : activeKey === 'santa-barbara'
             ? 'SARTU SANTA BARBARA 3Dn'
-            : activeKey === 'iparragirre'
-              ? 'SARTU 3D PLAZAN'
-              : `${selectedPin.navLabel} 3D`;
+            : activeKey === 'labeaga'
+              ? 'SARTU GERNIKAKO ARBOLAN 3Dn'
+              : activeKey === 'iparragirre'
+                ? 'SARTU 3D PLAZAN'
+                : `${selectedPin.navLabel} 3D`;
       setMarkerStatus('3D · SARTU ↗');
     } else if (pendingPin) {
       ctaTextEl.textContent = `KARGATZEN · ${pct}%`;
@@ -590,6 +620,9 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
         renderEditorial();
       } else if (id === 'santa-barbara') {
         activeKey = 'santa-barbara';
+        renderEditorial();
+      } else if (id === 'gernikako-arbola-plaza' || id === 'labeaga') {
+        activeKey = 'labeaga';
         renderEditorial();
       }
     },

@@ -1,0 +1,25 @@
+{
+  "web": {
+    "sunDirection": [-0.406, 0.28, 0.87],
+    "keyColor": "#FFD09B",
+    "keyIntensity": 3.0,
+    "hemiSky": "#B8D0EA",
+    "hemiGround": "#AE8C71",
+    "hemiIntensity": 0.83,
+    "fillColor": "#C7D9F0",
+    "fillIntensity": 0.40,
+    "fillPosition": [24, 21, 28],
+    "envIntensity": 0.34,
+    "exposure": 1.02,
+    "shadowExtent": 46
+  },
+  "blender": {
+    "sunColor": [1.0, 0.74, 0.50],
+    "sunEnergy": 2.85,
+    "sunAngleDegrees": 2.2,
+    "fillEnergy": 6800,
+    "fillSize": 34,
+    "fillColor": [0.79, 0.88, 1.0],
+    "exposure": 0.10
+  }
+}

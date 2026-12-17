@@ -67,7 +67,7 @@ function resolveTimeKey(timeOfDay) {
  * @param {THREE.Scene} params.scene
  * @param {THREE.Object3D} [params.root]
  */
-export function createWeatherAtmosphere({ scene, root }) {
+export function createWeatherAtmosphere({ scene, root, getClearFog }) {
   let currentWeather = 'clear';
   let disposed = false;
 
@@ -234,14 +234,9 @@ export function createWeatherAtmosphere({ scene, root }) {
     if (!scene) return;
 
     const clearPreset = CLEAR_FOG_PRESETS[timeKey];
-    let clearDensity = 0;
-    if (hadInitialFog) {
-      tmpClearFogColor.copy(clearPreset.color);
-      clearDensity = clearPreset.density;
-    } else {
-      tmpClearFogColor.copy(clearPreset.color);
-      clearDensity = 0;
-    }
+    const mapPreset = getClearFog?.(timeKey);
+    tmpClearFogColor.set(mapPreset?.fogColor ?? clearPreset.color);
+    const clearDensity = hadInitialFog ? (mapPreset?.fogDensity ?? clearPreset.density) : 0;
 
     if (currentWeather === 'clear') {
       if (fogOverrideBlend <= 0) {

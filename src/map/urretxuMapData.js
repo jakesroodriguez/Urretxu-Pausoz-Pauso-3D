@@ -79,6 +79,22 @@ export const URRETXU_PINS = [
       { value: '3D · 1:1', label: 'baseliza eta eserlekua esploratzeko prest' },
     ],
   },
+  {
+    id: 'gernikako-arbola-plaza',
+    regionId: 'labeaga',
+    navLabel: 'GERNIKAKO ARBOLA',
+    name: 'GERNIKAKO ARBOLA PLAZA',
+    shortLabel: 'GERNIKAKO ARBOLA',
+    description:
+      'Urretxuko erdigune bizi-bizia: 9 mailako harmailadia, igogailu panoramikoa, Gabonetako zuhaitz erraldoia, Eroski City, arkupeetako dendak (Polita, MIA, Euskal Ogia, Farmazia) eta Ikurriña, 3D ibilaldi osoan esploratzeko prest.',
+    available: true,
+    sceneId: 'gernikako-arbola-plaza',
+    stats: [
+      { value: '9 maila', label: 'Labeaga kalera igotzen den harmailadia' },
+      { value: '5 arku', label: 'arkupe komertzialak eta Eroski City' },
+      { value: '3D · 1:1', label: 'plaza osoa esploratzeko erabilgarri' },
+    ],
+  },
 ];
 
 export const URRETXU_SECTOR_DETAILS = {
@@ -123,15 +139,15 @@ export const URRETXU_SECTOR_DETAILS = {
   },
   labeaga: {
     id: 'labeaga',
-    navLabel: 'LABEAGA',
-    title: 'LABEAGA',
+    navLabel: 'GERNIKAKO ARBOLA',
+    title: 'GERNIKAKO ARBOLA PLAZA',
     description:
-      'Urola ibaiaren ertzean hedatzen den ardatz bizia, kale nagusiarekin eta Kultur Etxearekin lotua, herriguneko eguneroko jardueraren ardatz.',
-    pinId: null,
+      'Urretxuko erdigune bizi-bizia: 9 mailako harmailadia, igogailu panoramikoa, Gabonetako zuhaitz erraldoia, Eroski City, arkupeetako dendak (Polita, MIA, Euskal Ogia, Farmazia) eta Ikurriña, 3D ibilaldi osoan esploratzeko prest.',
+    pinId: 'gernikako-arbola-plaza',
     stats: [
-      { value: '355 m', label: 'haran-hondoko batez besteko garaiera' },
-      { value: 'Urola', label: 'ekialdeko muga marrazten duen ibaia' },
-      { value: 'Laster', label: 'hurrengo 3D kokapenen artean' },
+      { value: '9 maila', label: 'Labeaga kalera igotzen den harmailadia' },
+      { value: '5 arku', label: 'arkupe komertzialak eta Eroski City' },
+      { value: '3D · 1:1', label: 'plaza osoa esploratzeko erabilgarri' },
     ],
   },
   elizalde: {

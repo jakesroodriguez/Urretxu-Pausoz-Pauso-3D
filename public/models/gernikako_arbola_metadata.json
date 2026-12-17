@@ -1,0 +1,87 @@
+{
+  "sceneId": "gernikako-arbola-plaza",
+  "name": "Gernikako Arbola Plaza",
+  "coordinateSystem": "threejs-y-up",
+  "bounds": {
+    "min": [-27.5, -4.2, -27.0],
+    "max": [22.6, 22.0, 23.2]
+  },
+  "walkableBounds": {
+    "minX": -20.5,
+    "maxX": 21.0,
+    "minZ": -16.0,
+    "maxZ": 15.5,
+    "groundY": 0.0
+  },
+  "spawn": {
+    "position": [1.5, 1.7, 6.0],
+    "lookAt": [-6.5, 4.5, -5.0]
+  },
+  "landmarks": [
+    {
+      "id": "centro",
+      "name": "Gernikako Arbola Plaza",
+      "key": "1",
+      "position": [1.5, 1.7, 6.0],
+      "lookAt": [-6.5, 4.5, -5.0],
+      "mapPos": [1.5, 6.0],
+      "color": "#d0a99b"
+    },
+    {
+      "id": "soportales",
+      "name": "Soportales (Polita, MIA, Farmazia)",
+      "key": "2",
+      "position": [-6.0, 1.7, 9.0],
+      "lookAt": [-10.0, 2.5, 14.5],
+      "mapPos": [-8.0, 13.0],
+      "color": "#8a5b55"
+    },
+    {
+      "id": "eroski_ascensor",
+      "name": "Eroski City & Igogailua",
+      "key": "3",
+      "position": [-3.5, 1.7, 0.5],
+      "lookAt": [-10.5, 3.8, -1.5],
+      "mapPos": [-10.0, -1.0],
+      "color": "#d92b3a"
+    },
+    {
+      "id": "gradas_labeaga",
+      "name": "Gradas & Labeaga Miradorea",
+      "key": "4",
+      "position": [4.0, 6.05, -14.2],
+      "lookAt": [0.0, 2.5, 4.0],
+      "mapPos": [4.0, -14.2],
+      "color": "#6b6164"
+    },
+    {
+      "id": "ikurrina",
+      "name": "Ikurriña & Lorategia",
+      "key": "5",
+      "position": [9.5, 1.7, 9.5],
+      "lookAt": [18.5, 6.0, 5.5],
+      "mapPos": [18.0, 7.2],
+      "color": "#009b48"
+    }
+  ],
+  "lanternPositions": [
+    [-9.15, 4.1, 4.05],
+    [18.6, 4.55, 7.5],
+    [-4.3, 3.2, 12.64],
+    [-14.1, 3.2, 12.64],
+    [1.8, 8.2, -13.4],
+    [11.2, 8.2, -13.4]
+  ],
+  "benches": [
+    {
+      "id": "Grada_Nivel_1",
+      "position": [4.0, 0.48, -3.95],
+      "facing": [0, 0, 1]
+    },
+    {
+      "id": "Banco_Jardinera_SE",
+      "position": [16.4, 0.48, 5.5],
+      "facing": [-0.95, 0, 0.3]
+    }
+  ]
+}

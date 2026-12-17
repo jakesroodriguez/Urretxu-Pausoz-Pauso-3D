@@ -1,0 +1,26 @@
+{
+  "web": {
+    "zenithColor": "#355C91",
+    "midSkyColor": "#7596B7",
+    "horizonColor": "#DDC8B2",
+    "horizonSunColor": "#F3C48A",
+    "groundColor": "#776C62",
+    "sunCoreColor": "#FFF5D9",
+    "sunMidColor": "#FFDB9F",
+    "sunCoronaColor": "#EBAB66",
+    "sunGlowStrength": 0.39,
+    "cloudSunColor": "#FBE0B7",
+    "cloudAmbientTop": "#92A9C3",
+    "cloudAmbientBot": "#887E7D",
+    "cirrusColor": "#F3D9BA",
+    "fogColor": "#C4B6A6",
+    "fogDensity": 0.0026
+  },
+  "blender": {
+    "cameraWorldStrength": 0.42,
+    "ambientColor": [0.60, 0.69, 0.84],
+    "ambientStrength": 0.26,
+    "airDensity": 1.05,
+    "dustDensity": 0.68
+  }
+}

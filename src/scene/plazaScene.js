@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { isMobileDevice } from '../utils/device.js';
 import { createHyperSky } from './hyperSky.js';
+import { DEFAULT_SCENE_ID, DEFAULT_TIME_OF_DAY, GOLDEN_HOUR_PRESETS } from './lighting/goldenHour.js';
 
 // ============================================================================
 // Camera Optics — iPhone 0.5x (13mm eq.) + 1x (26mm eq.)
@@ -38,7 +39,6 @@ const VALID_MODES = new Set(['day', 'sunset', 'night']);
 // Matches Blender sky_01_pixel_dome_shader.py sun position (-12.5, 29.5, 20.5)
 // converted from Blender Z-up to glTF/Three.js Y-up: (X, Z, -Y) => (-12.5, 20.5, -29.5)
 const DAY_SUN_DIR = new THREE.Vector3(-12.5, 20.5, -29.5).normalize();
-const SUNSET_SUN_DIR = new THREE.Vector3(-44.0, 12.2, -16.0).normalize();
 const NIGHT_MOON_DIR = new THREE.Vector3(24.0, 34.0, 22.0).normalize();
 
 const SANDSTONE_MATERIAL_RE =
@@ -94,48 +94,6 @@ const TIME_PRESETS = {
     lanternLightIntensity: 0.0,
     lanternEmissiveIntensity: 0.25,
     cloudTint: '#FFFFFF',
-  },
-
-  sunset: {
-    // Hyperrealistic Golden Hour atmosphere (warm amber-orange horizon -> natural twilight sky-blue zenith, ZERO purple)
-    zenithColor: '#173262',
-    midSkyColor: '#3F6599',
-    horizonColor: '#DE9862',
-    horizonSunColor: '#FF9C3E',
-    groundColor: '#634B3E',
-    sunDir: SUNSET_SUN_DIR,
-    sunCoreColor: '#FFF4CE',
-    sunMidColor: '#FFAE44',
-    sunCoronaColor: '#EC6A22',
-    sunGlowStrength: 0.64,
-    cloudSunColor: '#FFA13E',
-    cloudAmbientTop: '#324C74',
-    cloudAmbientBot: '#6E4836',
-    cirrusColor: '#FFB25C',
-    sunsetFactor: 1.0,
-    nightFactor: 0.0,
-    envIntensity: 0.42,
-
-    // Realistic Golden Hour Lighting (warm orange-gold low sun + natural sky-blue ambient fill)
-    keyColor: '#FF983E',
-    keyIntensity: 2.95,
-    keyPos: new THREE.Vector3(-46, 16.5, -17),
-
-    hemiSky: '#F4B07A',
-    hemiGround: '#634232',
-    hemiIntensity: 0.88,
-
-    fillColor: '#7FA3D4',
-    fillIntensity: 0.46,
-    fillPos: new THREE.Vector3(32, 16, 20),
-
-    fogColor: '#E89D66',
-    fogDensity: 0.0044,
-    exposure: 1.04,
-
-    lanternLightIntensity: 8.5,
-    lanternEmissiveIntensity: 2.45,
-    cloudTint: '#FFD29A',
   },
 
   night: {
@@ -408,7 +366,7 @@ function selectFarthestPointPositions(positions, maxCount) {
 // Main Factory: createPlazaScene
 // ============================================================================
 
-export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = 'sunset' } = {}) {
+export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAULT_TIME_OF_DAY } = {}) {
   const targetCanvas = canvas || document.getElementById('plaza-canvas');
   if (!targetCanvas) {
     throw new Error('[plazaScene] No canvas element provided or found (#plaza-canvas).');
@@ -418,8 +376,12 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = 'sunse
 
   const initMode = VALID_MODES.has(String(initialTimeOfDay || '').toLowerCase())
     ? String(initialTimeOfDay).toLowerCase()
-    : 'sunset';
-  const initPreset = TIME_PRESETS[initMode];
+    : DEFAULT_TIME_OF_DAY;
+  let lightingSceneId = DEFAULT_SCENE_ID;
+  function getVisualPreset(mode) {
+    return mode === DEFAULT_TIME_OF_DAY ? GOLDEN_HOUR_PRESETS[lightingSceneId] : TIME_PRESETS[mode];
+  }
+  const initPreset = getVisualPreset(initMode);
 
   const isMobile = isMobileDevice();
   const getDeviceDpr = () =>
@@ -494,18 +456,22 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = 'sunse
   keyLight.name = 'Plaza_MainSunLight';
   keyLight.position.copy(initPreset.keyPos);
   keyLight.castShadow = true;
-  const shadowSize = isMobile ? 512 : 1024;
-  const shadowExtent = 28;
+  const shadowSize = isMobile ? 512 : 1536;
   keyLight.shadow.mapSize.set(shadowSize, shadowSize);
-  keyLight.shadow.camera.left = -shadowExtent;
-  keyLight.shadow.camera.right = shadowExtent;
-  keyLight.shadow.camera.top = shadowExtent;
-  keyLight.shadow.camera.bottom = -shadowExtent;
-  keyLight.shadow.camera.near = 2;
-  keyLight.shadow.camera.far = 92;
-  keyLight.shadow.bias = -0.0005;
-  keyLight.shadow.normalBias = 0.03;
-  keyLight.shadow.radius = 1.0;
+  keyLight.shadow.bias = -0.00035;
+  keyLight.shadow.normalBias = 0.035;
+
+  function configureShadowCamera() {
+    const extent = GOLDEN_HOUR_PRESETS[lightingSceneId].shadowExtent;
+    const shadowCamera = keyLight.shadow.camera;
+    shadowCamera.left = shadowCamera.bottom = -extent;
+    shadowCamera.right = shadowCamera.top = extent;
+    shadowCamera.near = 0.5;
+    shadowCamera.far = 120 + extent;
+    keyLight.shadow.radius = isMobile ? 1.3 : 1.8;
+    shadowCamera.updateProjectionMatrix();
+  }
+  configureShadowCamera();
   scene.add(keyLight);
   scene.add(keyLight.target);
 
@@ -590,14 +556,15 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = 'sunse
   let pendingEnvCaptureMode = null;
 
   function syncSkyEnvironment(mode) {
-    const rt = hyperSky.captureEnvironment(renderer, mode);
+    const cacheKey = mode === DEFAULT_TIME_OF_DAY ? lightingSceneId + ":" + mode : mode;
+    const rt = hyperSky.captureEnvironment(renderer, cacheKey);
     if (rt && rt.texture) {
       scene.environment = rt.texture;
     }
   }
 
   function applyPresetTargets(mode, immediate = false) {
-    const preset = TIME_PRESETS[mode];
+    const preset = getVisualPreset(mode);
     if (!preset) return;
 
     targetState.zenithColor.set(preset.zenithColor);
@@ -869,7 +836,7 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = 'sunse
   }
 
   // --- Public API: loadPlaza ---
-  async function loadPlaza(glbUrl, metadata = null) {
+  async function loadPlaza(glbUrl, metadata = null, sceneId = metadata?.sceneId) {
     if (!glbUrl) {
       throw new Error('[plazaScene] loadPlaza requires a valid glbUrl.');
     }
@@ -1222,7 +1189,8 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = 'sunse
 
     const lanternPositions = spawnLanternLights(resolvedLanternPositions);
 
-    // Sync current time-of-day immediately onto newly loaded clouds/lanterns/voxel sun
+    lightingSceneId = Object.hasOwn(GOLDEN_HOUR_PRESETS, sceneId) ? sceneId : DEFAULT_SCENE_ID;
+    configureShadowCamera();
     applyPresetTargets(currentMode, true);
 
     return {
@@ -1425,6 +1393,7 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = 'sunse
     loadPlaza,
     setTimeOfDay,
     getTimeOfDay,
+    getVisualPreset,
     setWeather,
     setLens,
     getLens,

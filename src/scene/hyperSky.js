@@ -454,7 +454,7 @@ function buildHyperSkyFragmentShader({ cloudSteps, lightSteps }) {
     vec3 computeAtmosphere(vec3 dir, float sunDot, float sunAlign) {
       float elev = dir.y;
       float absElev = abs(elev);
-      float isBelow = smoothstep(0.04, -0.06, elev);
+      float isBelow = 1.0 - smoothstep(-0.06, 0.04, elev);
 
       // Smooth optical airmass curves symmetric across the endless horizon
       float rayleighT = 1.0 - exp(-absElev * mix(4.8, 3.8, uSunsetFactor));
@@ -466,8 +466,8 @@ function buildHyperSkyFragmentShader({ cloudSteps, lightSteps }) {
       vec3 horizBase = mix(uHorizonColor, uHorizonSunColor, forwardSun * mix(0.35, 0.94, uSunsetFactor));
 
       // Warm golden-sand atmospheric bridge between orange horizon and twilight blue mid-sky
-      vec3 goldenBridge = mix(vec3(0.54, 0.56, 0.62), vec3(0.86, 0.64, 0.42), forwardSun);
-      vec3 midTarget = mix(uMidSkyColor, mix(uMidSkyColor, goldenBridge, 0.52), uSunsetFactor * (0.35 + 0.65 * forwardSun));
+      vec3 goldenBridge = mix(uMidSkyColor, horizBase, mix(0.24, 0.64, forwardSun));
+      vec3 midTarget = mix(uMidSkyColor, mix(uMidSkyColor, goldenBridge, 0.34), uSunsetFactor * (0.35 + 0.65 * forwardSun));
 
       // Lower-hemisphere nadir stays luminous airy sky (slightly softer than upper zenith)
       vec3 nadirColor = mix(uZenithColor, uMidSkyColor, mix(0.32, 0.42, uSunsetFactor));
@@ -492,11 +492,11 @@ function buildHyperSkyFragmentShader({ cloudSteps, lightSteps }) {
       // Golden Hour solar horizon belt + warm golden-amber anti-solar glow (symmetric around horizon)
       if (uSunsetFactor > 0.01) {
         float sunBelt = exp(-abs(elev - 0.01) * 9.5) * pow(sunAlign, 2.0);
-        sky += uSunMid * sunBelt * 0.28 * uSunsetFactor * uSunVisibility * (1.0 - uNightFactor);
+        sky += uSunMid * sunBelt * 0.13 * uSunsetFactor * uSunVisibility * (1.0 - uNightFactor);
 
         float antiSun = max(-sunDot, 0.0);
         float alpenglow = exp(-pow((absElev - 0.055) * 11.5, 2.0)) * (0.30 + 0.70 * antiSun);
-        sky += vec3(0.38, 0.21, 0.08) * alpenglow * uSunsetFactor * 0.22 * (1.0 - uOvercast * 0.7);
+        sky += vec3(0.38, 0.21, 0.08) * alpenglow * uSunsetFactor * 0.09 * (1.0 - uOvercast * 0.7);
       }
 
       // Cool silver-blue atmospheric lunar Mie halo at night
@@ -598,7 +598,7 @@ function buildHyperSkyFragmentShader({ cloudSteps, lightSteps }) {
       // --- Photorealistic Solar Disc (Day & Golden Hour) ---
       float daySunVis = (1.0 - uNightFactor) * uSunVisibility * horizClip;
       if (daySunVis > 0.01) {
-        float sunRadius = mix(0.019, 0.026, uSunsetFactor);
+        float sunRadius = mix(0.019, 0.0075, uSunsetFactor);
         float rn = ang / sunRadius;
 
         // Crisp anti-aliased solar disc with physical Eddington limb darkening

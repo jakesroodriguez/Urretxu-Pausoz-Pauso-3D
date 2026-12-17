@@ -134,6 +134,29 @@ const SANTA_BARBARA_GIANT_BENCH = {
   faceYaw: Math.PI - (12 * Math.PI) / 180,
 };
 
+const GERNIKAKO_BENCHES = [
+  {
+    id: 'gernikako_grada_1',
+    label: 'Gernikako Arbola harmaila',
+    seatX: 4.0,
+    seatY: 0.48,
+    seatZ: -3.95,
+    standX: 4.0,
+    standZ: -2.85,
+    faceYaw: Math.PI,
+  },
+  {
+    id: 'gernikako_jardinera_se',
+    label: 'Lorategiko eserlekua',
+    seatX: 16.0,
+    seatY: 0.48,
+    seatZ: 5.5,
+    standX: 14.8,
+    standZ: 5.5,
+    faceYaw: Math.PI / 2,
+  },
+];
+
 const _bestSeat = {
   id: '',
   label: '',
@@ -180,7 +203,8 @@ export function findNearestBench(x, z, maxDist = 2.15, sceneId = 'iparragirre-pl
   }
 
   const isPagoeta = sceneId === 'pagoeta-plaza';
-  const benches = isPagoeta ? PAGOETA_BENCHES : STATIC_BENCHES;
+  const isGernikako = sceneId === 'gernikako-arbola-plaza';
+  const benches = isGernikako ? GERNIKAKO_BENCHES : isPagoeta ? PAGOETA_BENCHES : STATIC_BENCHES;
 
   for (let i = 0; i < benches.length; i++) {
     const b = benches[i];
@@ -206,7 +230,7 @@ export function findNearestBench(x, z, maxDist = 2.15, sceneId = 'iparragirre-pl
   }
 
   // Check continuous West Wall wood bench (Iparragirre Plaza only)
-  if (!isPagoeta) {
+  if (!isPagoeta && !isGernikako) {
     const wallZ = clamp(z, WALL_BENCH.zMin, WALL_BENCH.zMax);
     const dWall = Math.hypot(x - WALL_BENCH.seatX, z - wallZ);
     if (dWall < bestDist) {

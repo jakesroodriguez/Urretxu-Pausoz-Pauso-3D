@@ -1,5 +1,6 @@
 import { createUrretxuMap } from './map/urretxuMap.js';
 import { isMobileDevice } from './utils/device.js';
+import { DEFAULT_TIME_OF_DAY } from './scene/lighting/defaults.js';
 
 const TIME_LABELS = {
   day: 'Eguna',
@@ -41,6 +42,12 @@ const SCENE_CONFIGS = {
     label: 'Santa Bárbara',
     fallbackSpawn: { position: [0.5, 0.0, 9.5], lookAt: [0.0, 3.2, -5.0] },
   },
+  'gernikako-arbola-plaza': {
+    metaUrl: './models/gernikako_arbola_metadata.json?v=4',
+    glbUrl: './models/gernikako_arbola.glb?v=4',
+    label: 'Gernikako Arbola Plaza',
+    fallbackSpawn: { position: [1.5, 1.7, 6.0], lookAt: [-6.5, 4.5, -5.0] },
+  },
 };
 
 function isEditableTarget(target) {
@@ -69,7 +76,7 @@ async function bootstrap() {
   let loadedRoot = null;
   let switchingScene = false;
   let activeLoadingLabel = 'Plaza';
-  let currentTimeOfDay = 'sunset';
+  let currentTimeOfDay = DEFAULT_TIME_OF_DAY;
   let currentWeather = 'clear';
   let weatherSettlingTimer = 0;
 
@@ -93,7 +100,6 @@ async function bootstrap() {
   let nightMagicVfx = null;
   let nightWindows = null;
   let createNightWindowsFn = null;
-  let sunsetGodRays = null;
 
   // On-demand optional tools (loaded only when triggered / needed)
   let touchControls = null;
@@ -218,9 +224,9 @@ async function bootstrap() {
 
   function applyLocationExtrasVisibility(sceneId) {
     const isIparragirre = sceneId === 'iparragirre-plaza';
-    const isSantaBarbara = sceneId === 'santa-barbara';
-    if (isSantaBarbara) {
-      // Mountain hermitage & giant bench: hide flat-ground urban NPCs, pets & plaza clutter
+    const isCustomIsolated = sceneId === 'santa-barbara' || sceneId === 'gernikako-arbola-plaza';
+    if (isCustomIsolated) {
+      // Hide Iparragirre/Pagoeta-specific NPCs, pets & clutter so they don't clip into custom geometry
       voxelNpcs?.setHidden?.(true);
       if (plazaPets?.group) plazaPets.group.visible = false;
       if (plazaLivingDetails?.group) plazaLivingDetails.group.visible = false;
@@ -242,7 +248,7 @@ async function bootstrap() {
   }
 
   function applyTimeOfDay(mode, showNotification = true, immediate = false) {
-    currentTimeOfDay = TIME_ORDER.includes(mode) ? mode : 'sunset';
+    currentTimeOfDay = TIME_ORDER.includes(mode) ? mode : DEFAULT_TIME_OF_DAY;
     if (!plazaScene) return;
     plazaScene.setTimeOfDay(currentTimeOfDay, immediate);
     hud?.setTimeOfDay?.(currentTimeOfDay);
@@ -860,7 +866,6 @@ async function bootstrap() {
         { createWeatherParticles },
         { createNightMagicVfx },
         { createNightWindows },
-        { createSunsetGodRays },
       ] = await Promise.all([
         import('./life/voxelPigeons.js'),
         import('./life/voxelNpcs.js'),
@@ -872,7 +877,6 @@ async function bootstrap() {
         import('./weather/weatherParticles.js'),
         import('./night/nightMagicVfx.js'),
         import('./night/nightWindows.js'),
-        import('./scene/sunsetGodRays.js'),
       ]);
 
       createNightWindowsFn = createNightWindows;
@@ -917,17 +921,16 @@ async function bootstrap() {
       });
       plazaPets = createPlazaPets({ scene: plazaScene.scene });
       weatherParticles = createWeatherParticles({ scene: plazaScene.scene, isMobile: mobile });
-      weatherAtmosphere = createWeatherAtmosphere({ scene: plazaScene.scene, root });
+      weatherAtmosphere = createWeatherAtmosphere({
+        scene: plazaScene.scene,
+        root,
+        getClearFog: plazaScene.getVisualPreset,
+      });
       nightMagicVfx = createNightMagicVfx({ scene: plazaScene.scene });
       nightWindows = createNightWindows({ root });
-      sunsetGodRays = createSunsetGodRays({
-        scene: plazaScene.scene,
-        isMobile: mobile,
-      });
 
       // Sync deferred subsystems to the active scene, lighting & weather
       applyLocationExtrasVisibility(activeSceneId || 'iparragirre-plaza');
-      sunsetGodRays?.setImmediate?.(currentTimeOfDay === 'sunset');
       nightWindows?.update?.(2.0, { timeOfDay: currentTimeOfDay });
       weatherParticles?.setWeather?.(currentWeather);
       weatherAtmosphere?.setWeather?.(currentWeather);
@@ -959,7 +962,7 @@ async function bootstrap() {
     // Fetch metadata JSON (cached if prefetched) and load ONLY the chosen plaza GLB
     const nextMeta = await fetchSceneMetadata(targetId);
     setLoadProgress(15, `${cfg.label} deskargatzen…`, false);
-    const { root } = await plazaScene.loadPlaza(cfg.glbUrl, nextMeta);
+    const { root } = await plazaScene.loadPlaza(cfg.glbUrl, nextMeta, targetId);
 
     metadata = nextMeta;
     activeSceneId = targetId;
@@ -989,12 +992,11 @@ async function bootstrap() {
     applyLocationExtrasVisibility(targetId);
 
     // Sync unified 360° sky, lighting, shadow map & compile shaders BEFORE revealing canvas
-    const targetTime = isFirstLoad ? 'sunset' : plazaScene.getTimeOfDay();
+    const targetTime = isFirstLoad ? DEFAULT_TIME_OF_DAY : plazaScene.getTimeOfDay();
     applyTimeOfDay(targetTime, false, true);
     if (isFirstLoad) {
       applyWeather(currentWeather, false);
     }
-    sunsetGodRays?.setImmediate?.(targetTime === 'sunset');
     nightWindows?.update?.(2.0, { timeOfDay: targetTime });
     plazaScene.renderer.shadowMap.needsUpdate = true;
     plazaScene.renderer.compile(plazaScene.scene, plazaScene.camera);
@@ -1144,11 +1146,10 @@ async function bootstrap() {
 
       plazaScene.update(dt);
       nightWindows?.update(dt, frameContext);
-      sunsetGodRays?.update(dt, frameContext);
       spatialAudio?.update(dt, frameContext);
 
       if (introStillActive) {
-        // Dedicate remaining frame budget to the 60 FPS drone dive + GPU motion blur + golden god rays
+        // Dedicate remaining frame budget to the 60 FPS drone dive and GPU motion blur
         introFlyIn.renderFrame(plazaScene.renderer, plazaScene.scene, plazaScene.camera);
         return;
       }
