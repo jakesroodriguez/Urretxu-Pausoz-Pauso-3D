@@ -1,16 +1,16 @@
 {
   "web": {
     "sunDirection": [-0.406, 0.28, 0.87],
-    "keyColor": "#FFD09B",
-    "keyIntensity": 3.0,
+    "keyColor": "#FFD19C",
+    "keyIntensity": 3.35,
     "hemiSky": "#B8D0EA",
-    "hemiGround": "#AE8C71",
-    "hemiIntensity": 0.83,
+    "hemiGround": "#9F7E64",
+    "hemiIntensity": 0.58,
     "fillColor": "#C7D9F0",
-    "fillIntensity": 0.40,
+    "fillIntensity": 0.22,
     "fillPosition": [24, 21, 28],
-    "envIntensity": 0.34,
-    "exposure": 1.02,
+    "envIntensity": 0.64,
+    "exposure": 1.01,
     "shadowExtent": 46
   },
   "blender": {

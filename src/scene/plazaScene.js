@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { isMobileDevice } from '../utils/device.js';
 import { createHyperSky } from './hyperSky.js';
+import { createPhotorealMaterialEngine } from './photorealMaterials.js';
+import { createPostProcessing } from './postProcessing.js';
 import { DEFAULT_SCENE_ID, DEFAULT_TIME_OF_DAY, GOLDEN_HOUR_PRESETS } from './lighting/goldenHour.js';
 
 // ============================================================================
@@ -47,7 +49,7 @@ const LANTERN_MATERIAL_RE = /Luz_Farola/i;
 const CLOUD_OR_SKY_RE = /Cloud|Nube|Col_06/i;
 const SUN_OR_SPARKLE_RE = /Sol_Pixel|Destello_Pixel/i;
 const NO_SHADOW_CASTER_RE =
-  /_NoShadow|Pavimento_Losas|Base_Tierra|Base_Bordillo|Parterre_Central_Cesped|Parterre_Central_Bordillo|Escalinata_Portico|Fuente_Oeste_Agua|Geranios|Flores|Follaje|Follaje_|Detalle|Jardineras|Placa_Institucional|Anilla_Central|Canalones|Iglesia_Campana_|M01_Explanada_Adoquin|M01_Arquetas|M01_Talud|M01_Base_Trasera|M01_Ladera_Este|M01_Ladera_Este_Arbustos|M01_Valla_Galvanizada|M01_Ladera_Extendida|M01_Montes_Horizonte|Hierba_Campa|Hojas_Caidas|Ikastola_Rotulo|Ikastola_Barandillas|Cesped_Iglesia|Iglesia_Silleria_Almohadillada|Iglesia_Plomos_Vidrieras|Arbol_.*_Copa|Copas_Merged|Prop_|Bicicleta_|Bolardos_|Alcorques_|Static_Col_01_Plaza|Static_Col_07_Props/i;
+  /_NoShadow|Pavimento_Losas|Base_Tierra|Base_Bordillo|Parterre_Central_Cesped|Parterre_Central_Bordillo|Escalinata_Portico|Fuente_Oeste_Agua|Geranios|Flores|Detalle|Jardineras|Placa_Institucional|Anilla_Central|Canalones|Iglesia_Campana_|M01_Explanada_Adoquin|M01_Arquetas|M01_Talud|M01_Base_Trasera|M01_Ladera_Este(?!_Arbustos)|M01_Valla_Galvanizada|M01_Ladera_Extendida|M01_Montes_Horizonte|Hierba_Campa|Hojas_Caidas|Ikastola_Rotulo|Ikastola_Barandillas|Cesped_Iglesia|Iglesia_Silleria_Almohadillada|Iglesia_Plomos_Vidrieras|Prop_|Bicicleta_|Bolardos_|Alcorques_|Static_Col_01_Plaza|Static_Col_07_Props/i;
 const FOLIAGE_NO_SHADOW_RE =
   /Arbol_.*_Copa|Copas_Merged|M01_Ladera_Este_Arbustos|Follaje_|Hierba_Campa/i;
 const NO_SHADOW_MATERIAL_RE =
@@ -72,24 +74,24 @@ const TIME_PRESETS = {
     cirrusColor: '#F6FAFF',
     sunsetFactor: 0.0,
     nightFactor: 0.0,
-    envIntensity: 0.38,
+    envIntensity: 0.62,
 
     // Lighting
     keyColor: '#FFF6E6',
-    keyIntensity: 2.65,
+    keyIntensity: 3.15,
     keyPos: new THREE.Vector3(-24, 42, -34),
 
     hemiSky: '#B8DCFF',
-    hemiGround: '#B69D82',
-    hemiIntensity: 0.90,
+    hemiGround: '#9E856B',
+    hemiIntensity: 0.56,
 
     fillColor: '#C4DEFF',
-    fillIntensity: 0.48,
+    fillIntensity: 0.22,
     fillPos: new THREE.Vector3(28, 18, 30),
 
     fogColor: '#D2E6F9',
-    fogDensity: 0.0036,
-    exposure: 1.04,
+    fogDensity: 0.0032,
+    exposure: 1.02,
 
     lanternLightIntensity: 0.0,
     lanternEmissiveIntensity: 0.25,
@@ -114,24 +116,24 @@ const TIME_PRESETS = {
     cirrusColor: '#486694',
     sunsetFactor: 0.0,
     nightFactor: 1.0,
-    envIntensity: 0.24,
+    envIntensity: 0.34,
 
     // Lighting
     keyColor: '#82ACEB',
-    keyIntensity: 0.58,
+    keyIntensity: 0.64,
     keyPos: new THREE.Vector3(24, 38, 26),
 
     hemiSky: '#243C6E',
     hemiGround: '#131926',
-    hemiIntensity: 0.48,
+    hemiIntensity: 0.46,
 
     fillColor: '#324C7E',
-    fillIntensity: 0.26,
+    fillIntensity: 0.22,
     fillPos: new THREE.Vector3(-24, 16, -24),
 
     fogColor: '#0E172C',
-    fogDensity: 0.0082,
-    exposure: 0.98,
+    fogDensity: 0.0076,
+    exposure: 1.02,
 
     lanternLightIntensity: 17.5,
     lanternEmissiveIntensity: 3.8,
@@ -428,7 +430,7 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = initPreset.exposure;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
 
@@ -446,6 +448,7 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   const hyperSky = createHyperSky({ isMobile });
   const skyUniforms = hyperSky.uniforms;
   const skyDome = hyperSky.mesh;
+  skyDome.userData.__skipGtao = true;
   scene.add(skyDome);
 
   // --- Lighting Rig ---
@@ -456,10 +459,10 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   keyLight.name = 'Plaza_MainSunLight';
   keyLight.position.copy(initPreset.keyPos);
   keyLight.castShadow = true;
-  const shadowSize = isMobile ? 512 : 1536;
+  const shadowSize = isMobile ? 1024 : 2048;
   keyLight.shadow.mapSize.set(shadowSize, shadowSize);
-  keyLight.shadow.bias = -0.00035;
-  keyLight.shadow.normalBias = 0.035;
+  keyLight.shadow.bias = -0.00025;
+  keyLight.shadow.normalBias = 0.022;
 
   function configureShadowCamera() {
     const extent = GOLDEN_HOUR_PRESETS[lightingSceneId].shadowExtent;
@@ -468,7 +471,7 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     shadowCamera.right = shadowCamera.top = extent;
     shadowCamera.near = 0.5;
     shadowCamera.far = 120 + extent;
-    keyLight.shadow.radius = isMobile ? 1.3 : 1.8;
+    keyLight.shadow.radius = isMobile ? 1.5 : 2.2;
     shadowCamera.updateProjectionMatrix();
   }
   configureShadowCamera();
@@ -495,6 +498,9 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   const lanternGroup = new THREE.Group();
   lanternGroup.name = 'Plaza_LanternLights';
   scene.add(lanternGroup);
+
+  const photorealMaterials = createPhotorealMaterialEngine(renderer, { isMobile });
+  const postProcessing = createPostProcessing({ renderer, scene, camera, isMobile });
 
   // --- Internal State ---
   let currentMode = initMode;
@@ -618,6 +624,7 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
       renderer.shadowMap.needsUpdate = true;
       shadowUpdateAccum = 0;
     }
+    postProcessing.setTimeOfDay(mode);
   }
 
   function applyVisualLerp(alpha) {
@@ -828,6 +835,8 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     if (Math.abs(clamped - currentDpr) > 1e-4) {
       currentDpr = clamped;
       renderer.setPixelRatio(currentDpr);
+      const sz = getSize();
+      postProcessing.setSize(sz.width, sz.height, currentDpr);
     }
     dprCooldown = 3.0;
     lowFpsDuration = 0;
@@ -855,7 +864,8 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
               val &&
               val.isTexture &&
               val !== mineralTextures?.bumpMap &&
-              val !== mineralTextures?.roughnessMap
+              val !== mineralTextures?.roughnessMap &&
+              !photorealMaterials.ownsTexture(val)
             ) {
               val.dispose();
             }
@@ -957,9 +967,8 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
         return;
       }
 
-      // Architectural, ground, vegetation, statue & furniture meshes
-      // Only enable castShadow on major vertical architecture, monuments & trees
-      const isFoliageNoShadow = chainNames.some((n) => FOLIAGE_NO_SHADOW_RE.test(n));
+      // Only disable foliage shadows on low-power mobile; desktop casts crisp real tree shadows!
+      const isFoliageNoShadow = isMobile && chainNames.some((n) => FOLIAGE_NO_SHADOW_RE.test(n));
       const isNoShadowNode = isFoliageNoShadow || chainNames.some((n) => NO_SHADOW_CASTER_RE.test(n));
       const hasOnlyNoShadowMaterials =
         materials.length > 0 &&
@@ -1190,6 +1199,7 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     const lanternPositions = spawnLanternLights(resolvedLanternPositions);
 
     lightingSceneId = Object.hasOwn(GOLDEN_HOUR_PRESETS, sceneId) ? sceneId : DEFAULT_SCENE_ID;
+    photorealMaterials.enhanceRoot(plazaRoot, lightingSceneId);
     configureShadowCamera();
     applyPresetTargets(currentMode, true);
 
@@ -1232,12 +1242,20 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     if (avgFps < 38) {
       lowFpsDuration += safeDt;
       highFpsDuration = 0;
+      if (avgFps < 34 && lowFpsDuration > 2.0 && !isMobile && postProcessing.isGtaoEnabled()) {
+        postProcessing.setGtaoEnabled(false);
+        dprCooldown = 3.0;
+        lowFpsDuration = 0;
+        return;
+      }
       if (lowFpsDuration > 1.5 && currentDpr > minAllowedDpr + 1e-4) {
         currentDpr = Math.max(
           minAllowedDpr,
           Math.round((currentDpr - 0.25) * 100) / 100
         );
         renderer.setPixelRatio(currentDpr);
+        const sz = getSize();
+        postProcessing.setSize(sz.width, sz.height, currentDpr);
         dprCooldown = 3.0;
         lowFpsDuration = 0;
         highFpsDuration = 0;
@@ -1251,6 +1269,8 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
           Math.round((currentDpr + 0.15) * 100) / 100
         );
         renderer.setPixelRatio(currentDpr);
+        const sz = getSize();
+        postProcessing.setSize(sz.width, sz.height, currentDpr);
         dprCooldown = 3.0;
         lowFpsDuration = 0;
         highFpsDuration = 0;
@@ -1302,7 +1322,8 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
       }
     }
 
-    // Advance volumetric cloud drift, weather transitions & keep sky dome centered on camera
+    // Advance volumetric cloud drift, water ripples, weather transitions & keep sky dome centered on camera
+    photorealMaterials.update(elapsedTime);
     hyperSky.update(safeDt, camera.position);
 
     // Subtle warm shimmer on active street lamps (sunset / night)
@@ -1329,6 +1350,11 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     currentDpr = Math.max(minAllowedDpr, Math.min(currentDpr, maxAllowedDpr));
     renderer.setPixelRatio(currentDpr);
     renderer.setSize(width, height, false);
+    postProcessing.setSize(width, height, currentDpr);
+  }
+
+  function render() {
+    postProcessing.render();
   }
 
   // --- Public API: dispose() ---
@@ -1357,7 +1383,8 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
               val &&
               val.isTexture &&
               val !== mineralTextures?.bumpMap &&
-              val !== mineralTextures?.roughnessMap
+              val !== mineralTextures?.roughnessMap &&
+              !photorealMaterials.ownsTexture(val)
             ) {
               val.dispose();
             }
@@ -1376,6 +1403,8 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     }
 
     scene.environment = null;
+    photorealMaterials.dispose();
+    postProcessing.dispose();
     hyperSky.dispose();
     scene.remove(skyDome);
 
@@ -1401,6 +1430,7 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     getLensFov,
     getCurrentDpr,
     setQualityScale,
+    render,
     update,
     resize,
     dispose,

@@ -5,15 +5,18 @@ import {
   URRETXU_SECTOR_DETAILS,
 } from './urretxuMapData.js';
 import {
-  GERNIKAKO_ARBOLA_POINT,
-  IPARRAGIRRE_PLAZA_POINT,
-  PAGOETA_PLAZA_POINT,
-  SANTA_BARBARA_POINT,
-  URRETXU_OUTLINE_PATH,
-  URRETXU_REGIONS,
-  URRETXU_SVG_VIEWBOX,
+  URRETXU_GPS_CENTER,
+  URRETXU_GPS_POINTS,
 } from './urretxuVectorGeo.js';
 import './urretxuMap.css';
+
+const TILE_SIZE = 256;
+const MIN_ZOOM = 14.0;
+const MAX_ZOOM = 18.4;
+const ESRI_SATELLITE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const CARTO_LABELS_URL =
+  'https://basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}@2x.png';
 
 const escapeHtml = (value) =>
   String(value)
@@ -23,10 +26,44 @@ const escapeHtml = (value) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#039;');
 
+function clamp(v, min, max) {
+  return v < min ? min : v > max ? max : v;
+}
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+/** Convert WGS84 (lat, lon) to Web Mercator world pixel coordinates at zoom `z`. */
+function latLonToWorldPx(lat, lon, z) {
+  const scale = TILE_SIZE * Math.pow(2, z);
+  const clampedLat = clamp(lat, -85.05112878, 85.05112878);
+  const rad = (clampedLat * Math.PI) / 180;
+  const x = ((lon + 180) / 360) * scale;
+  const sinLat = Math.sin(rad);
+  const y = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * scale;
+  return { x, y };
+}
+
+/** Inverse Web Mercator from world pixel coordinates back to WGS84 (lat, lon). */
+function worldPxToLatLon(wx, wy, z) {
+  const scale = TILE_SIZE * Math.pow(2, z);
+  const lon = (wx / scale) * 360 - 180;
+  const n = Math.PI - (2 * Math.PI * wy) / scale;
+  const lat = (180 / Math.PI) * Math.atan(Math.sinh(n));
+  return { lat: clamp(lat, -85.05, 85.05), lon: clamp(lon, -180, 180) };
+}
+
+const PIN_ALIGN_BY_SCENE = {
+  'iparragirre-plaza': 'down-left',
+  'gernikako-arbola-plaza': 'up-left',
+  'pagoeta-plaza': 'down-left',
+  'santa-barbara': 'up-right',
+};
+
 /**
- * Urretxuko mapa editorial bektorial ultraminimalista sortzen du.
- * Benetako OpenStreetMap udal-geometria erabiltzen du SVG garbian,
- * inolako IA irudi edo ikono astunik gabe.
+ * Urretxuko mapa satelital interaktiboa (Google Maps Satellite estiloa).
+ * Esri World Imagery ortofotoak + CartoDB etiketatze hibridoa + 3D GPS pinak.
  *
  * @param {{ root: HTMLElement, onSelectLocation?: (pin: import('./urretxuMapData.js').UrretxuPin) => void }} options
  */
@@ -38,27 +75,33 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
   const primaryPin = URRETXU_PINS.find((pin) => pin.available) ?? URRETXU_PINS[0];
   const pinByRegionId = new Map(URRETXU_PINS.map((pin) => [pin.regionId, pin]));
   const pinBySceneId = new Map(URRETXU_PINS.map((pin) => [pin.sceneId, pin]));
-  const pointBySceneId = {
-    'iparragirre-plaza': IPARRAGIRRE_PLAZA_POINT,
-    'pagoeta-plaza': PAGOETA_PLAZA_POINT,
-    'santa-barbara': SANTA_BARBARA_POINT,
-    'gernikako-arbola-plaza': GERNIKAKO_ARBOLA_POINT,
-  };
+
   let activeKey = 'urretxu';
   let visible = false;
   let entering = false;
   let enterTimer = null;
   let loadReady = false;
   let loadProgress = 0;
-  let loadLabel = '';
   let pendingPin = null;
 
-  // Clean vector zoom & pan
-  let zoom = 1;
-  let panX = 0;
-  let panY = 0;
-  const MIN_ZOOM = 1;
-  const MAX_ZOOM = 2.4;
+  // Slippy camera state (lat, lon, continuous zoom)
+  let viewLat = URRETXU_GPS_CENTER.lat;
+  let viewLon = URRETXU_GPS_CENTER.lon;
+  let zoom = URRETXU_GPS_CENTER.zoom;
+  let hybridLabels = true;
+  let mapDirty = true;
+
+  // Animation / inertia / dive state
+  let rafId = 0;
+  let flyAnim = null;
+  let inertiaVx = 0;
+  let inertiaVy = 0;
+  let lastDragTime = 0;
+
+  // Tile DOM caches keyed by `${z}/${x}/${y}`
+  const baseTiles = new Map();
+  const satTiles = new Map();
+  const labelTiles = new Map();
 
   const navMarkup = TOP_NAV_ITEMS.map((key) => {
     const label =
@@ -68,44 +111,34 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
     return `<button type="button" class="um-nav__item" data-nav-key="${escapeHtml(key)}">${escapeHtml(label)}</button>`;
   }).join('');
 
-  const regionsMarkup = URRETXU_REGIONS.map((region) => {
-    const isPlaza = pinByRegionId.has(region.id);
-    return `
-      <path
-        class="um-region ${isPlaza ? 'is-plaza-zone' : ''}"
-        data-region-id="${escapeHtml(region.id)}"
-        d="${region.d}"
-        fill="${region.fill}"
-        role="button"
-        tabindex="0"
-        aria-label="${escapeHtml(region.name)}${isPlaza ? ' — 3D plazan sartu' : ''}"
-      />
-    `;
-  }).join('');
-
-  const px = IPARRAGIRRE_PLAZA_POINT.x;
-  const py = IPARRAGIRRE_PLAZA_POINT.y;
-  const ppx = PAGOETA_PLAZA_POINT.x;
-  const ppy = PAGOETA_PLAZA_POINT.y;
-  const sbx = SANTA_BARBARA_POINT.x;
-  const sby = SANTA_BARBARA_POINT.y;
-  const gax = GERNIKAKO_ARBOLA_POINT.x;
-  const gay = GERNIKAKO_ARBOLA_POINT.y;
+  const pinsMarkup = URRETXU_PINS.filter((p) => p.available)
+    .map((pin) => {
+      const align = PIN_ALIGN_BY_SCENE[pin.sceneId] || 'up-right';
+      return `
+        <button
+          type="button"
+          class="um-pin um-pin--${escapeHtml(align)}"
+          data-action="enter-plaza"
+          data-scene-id="${escapeHtml(pin.sceneId)}"
+          aria-label="${escapeHtml(pin.name)} — Sakatu 3D plazan sartzeko"
+        >
+          <span class="um-pin__pulse" aria-hidden="true"></span>
+          <span class="um-pin__beacon" aria-hidden="true">
+            <span class="um-pin__core"></span>
+          </span>
+          <span class="um-pin__card">
+            <span class="um-pin__title">${escapeHtml(pin.shortLabel || pin.name)}</span>
+            <span class="um-pin__sub" data-marker-status>3D · SARTU ↗</span>
+          </span>
+        </button>
+      `;
+    })
+    .join('');
 
   root.classList.add('urretxu-map-root');
   root.innerHTML = `
-    <section class="urretxu-map" aria-label="Urretxu — Mapa Editoriala" aria-hidden="true">
-      <!-- Architectural vertical Swiss hairline grid -->
-      <div class="um-grid-lines" aria-hidden="true">
-        <span class="um-grid-line um-grid-line--1"></span>
-        <span class="um-grid-line um-grid-line--2"></span>
-        <span class="um-grid-line um-grid-line--3"></span>
-        <span class="um-grid-line um-grid-line--4"></span>
-        <span class="um-grid-line um-grid-line--5"></span>
-        <span class="um-grid-line um-grid-line--6"></span>
-      </div>
-
-      <!-- Top Editorial Bar -->
+    <section class="urretxu-map" aria-label="Urretxu — Satelite Mapa Interaktiboa" aria-hidden="true">
+      <!-- Top Liquid Glass Header -->
       <header class="um-topbar">
         <button type="button" class="um-menu-mark" data-action="reset-overview" title="Urretxu ikuspegi orokorra" aria-label="Urretxu ikuspegi orokorra">
           <span></span>
@@ -116,139 +149,27 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
           ${navMarkup}
         </nav>
 
-        <button type="button" class="um-corner-glyph" data-action="quick-enter" title="Iparragirre Plaza 3Dn sartu" aria-label="Iparragirre Plaza 3Dn sartu">
+        <button type="button" class="um-corner-glyph" data-action="quick-enter" title="Gernikako Arbola / Iparragirre 3Dn sartu" aria-label="3D plazan sartu">
           <span class="um-corner-glyph__dots" aria-hidden="true"><i></i><i></i></span>
         </button>
       </header>
 
-      <!-- Main Editorial Canvas -->
-      <div class="um-stage-wrap" role="region" aria-label="Urretxuko mapa bektoriala">
-        <div class="um-vector-stage">
-          <svg
-            class="um-svg"
-            viewBox="0 0 ${URRETXU_SVG_VIEWBOX.width} ${URRETXU_SVG_VIEWBOX.height}"
-            preserveAspectRatio="xMidYMid meet"
-            role="img"
-            aria-label="Urretxuko udalerriaren mapa bektoriala"
-          >
-            <defs>
-              <clipPath id="urretxu-exact-boundary">
-                <path d="${URRETXU_OUTLINE_PATH}" />
-              </clipPath>
-            </defs>
-
-            <!-- Interlocking matte vector regions clipped to exact real Urretxu municipal outline -->
-            <g clip-path="url(#urretxu-exact-boundary)" class="um-regions-group">
-              ${regionsMarkup}
-            </g>
-
-            <!-- Clean outer perimeter hairline -->
-            <path class="um-outline" d="${URRETXU_OUTLINE_PATH}" />
-
-            <!-- Ultra-minimalist architectural marker for Iparragirre Plaza -->
-            <g
-              class="um-marker"
-              data-action="enter-plaza"
-              data-scene-id="iparragirre-plaza"
-              role="button"
-              tabindex="0"
-              aria-label="Iparragirre Plaza — Sakatu 3D plazan sartzeko"
-              transform="translate(${px}, ${py})"
-            >
-              <!-- Invisible generous 48px hit target -->
-              <circle class="um-marker__hit" cx="0" cy="0" r="28" />
-              <!-- Subtle architectural ring + hairline crosshair -->
-              <circle class="um-marker__halo" cx="0" cy="0" r="14" />
-              <line class="um-marker__tick" x1="-19" y1="0" x2="-11" y2="0" />
-              <line class="um-marker__tick" x1="11" y1="0" x2="19" y2="0" />
-              <line class="um-marker__tick" x1="0" y1="-19" x2="0" y2="-11" />
-              <line class="um-marker__tick" x1="0" y1="11" x2="0" y2="19" />
-              <circle class="um-marker__core-outer" cx="0" cy="0" r="6.5" />
-              <circle class="um-marker__core-inner" cx="0" cy="0" r="2.6" />
-
-              <!-- Precision hairline leader line & editorial callout -->
-              <polyline class="um-marker__leader" points="-10,-10 -34,-34 -168,-34" />
-              <text class="um-marker__label" x="-168" y="-42">IPARRAGIRRE PLAZA</text>
-              <text class="um-marker__sublabel" data-marker-status x="-168" y="-21">3D · SARTU ↗</text>
-            </g>
-
-            <!-- Ultra-minimalist architectural marker for Pagoeta Plaza -->
-            <g
-              class="um-marker"
-              data-action="enter-plaza"
-              data-scene-id="pagoeta-plaza"
-              role="button"
-              tabindex="0"
-              aria-label="Pagoeta Plaza — Sakatu 3D plazan sartzeko"
-              transform="translate(${ppx}, ${ppy})"
-            >
-              <circle class="um-marker__hit" cx="0" cy="0" r="28" />
-              <circle class="um-marker__halo" cx="0" cy="0" r="14" />
-              <line class="um-marker__tick" x1="-19" y1="0" x2="-11" y2="0" />
-              <line class="um-marker__tick" x1="11" y1="0" x2="19" y2="0" />
-              <line class="um-marker__tick" x1="0" y1="-19" x2="0" y2="-11" />
-              <line class="um-marker__tick" x1="0" y1="11" x2="0" y2="19" />
-              <circle class="um-marker__core-outer" cx="0" cy="0" r="6.5" />
-              <circle class="um-marker__core-inner" cx="0" cy="0" r="2.6" />
-
-              <polyline class="um-marker__leader" points="-10,-10 -34,-34 -168,-34" />
-              <text class="um-marker__label" x="-168" y="-42">PAGOETA PLAZA</text>
-              <text class="um-marker__sublabel" data-marker-status x="-168" y="-21">3D · SARTU ↗</text>
-            </g>
-
-            <!-- Ultra-minimalist architectural marker for Santa Barbara -->
-            <g
-              class="um-marker"
-              data-action="enter-plaza"
-              data-scene-id="santa-barbara"
-              role="button"
-              tabindex="0"
-              aria-label="Santa Bárbara — Sakatu 3D eremuan sartzeko"
-              transform="translate(${sbx}, ${sby})"
-            >
-              <circle class="um-marker__hit" cx="0" cy="0" r="28" />
-              <circle class="um-marker__halo" cx="0" cy="0" r="14" />
-              <line class="um-marker__tick" x1="-19" y1="0" x2="-11" y2="0" />
-              <line class="um-marker__tick" x1="11" y1="0" x2="19" y2="0" />
-              <line class="um-marker__tick" x1="0" y1="-19" x2="0" y2="-11" />
-              <line class="um-marker__tick" x1="0" y1="11" x2="0" y2="19" />
-              <circle class="um-marker__core-outer" cx="0" cy="0" r="6.5" />
-              <circle class="um-marker__core-inner" cx="0" cy="0" r="2.6" />
-
-              <polyline class="um-marker__leader" points="-10,-10 -34,-34 -168,-34" />
-              <text class="um-marker__label" x="-168" y="-42">SANTA BÁRBARA</text>
-              <text class="um-marker__sublabel" data-marker-status x="-168" y="-21">3D · SARTU ↗</text>
-            </g>
-
-            <!-- Ultra-minimalist architectural marker for Gernikako Arbola Plaza -->
-            <g
-              class="um-marker"
-              data-action="enter-plaza"
-              data-scene-id="gernikako-arbola-plaza"
-              role="button"
-              tabindex="0"
-              aria-label="Gernikako Arbola Plaza — Sakatu 3D plazan sartzeko"
-              transform="translate(${gax}, ${gay})"
-            >
-              <circle class="um-marker__hit" cx="0" cy="0" r="28" />
-              <circle class="um-marker__halo" cx="0" cy="0" r="14" />
-              <line class="um-marker__tick" x1="-19" y1="0" x2="-11" y2="0" />
-              <line class="um-marker__tick" x1="11" y1="0" x2="19" y2="0" />
-              <line class="um-marker__tick" x1="0" y1="-19" x2="0" y2="-11" />
-              <line class="um-marker__tick" x1="0" y1="11" x2="0" y2="19" />
-              <circle class="um-marker__core-outer" cx="0" cy="0" r="6.5" />
-              <circle class="um-marker__core-inner" cx="0" cy="0" r="2.6" />
-
-              <polyline class="um-marker__leader" points="-10,-10 -34,-34 -188,-34" />
-              <text class="um-marker__label" x="-188" y="-42">GERNIKAKO ARBOLA</text>
-              <text class="um-marker__sublabel" data-marker-status x="-188" y="-21">3D · SARTU ↗</text>
-            </g>
-          </svg>
+      <!-- Fullscreen Satellite Slippy Map Canvas -->
+      <div class="um-sat-viewport" role="region" aria-label="Urretxuko aireko satelite mapa">
+        <div class="um-sat-camera">
+          <div class="um-tile-layer um-tile-layer--base" data-layer="base"></div>
+          <div class="um-tile-layer um-tile-layer--sat" data-layer="sat"></div>
+          <div class="um-tile-layer um-tile-layer--labels is-visible" data-layer="labels"></div>
+        </div>
+        <div class="um-sat-vignette" aria-hidden="true"></div>
+        <div class="um-pins-layer" data-pins-layer>
+          ${pinsMarkup}
         </div>
       </div>
 
-      <!-- Bottom-Left Editorial Copy Block -->
+      <!-- Bottom-Left Liquid Glass Editorial Card -->
       <article class="um-editorial" aria-live="polite">
+        <div class="um-editorial__kicker">43.0928° N · 2.3182° W · URRETXU SATELITEA</div>
         <h1 class="um-editorial__title" data-ed-title></h1>
         <p class="um-editorial__body" data-ed-body></p>
         <div class="um-editorial__action-row">
@@ -265,34 +186,33 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
       <!-- Right Column Typographic KPI Stack -->
       <aside class="um-stats" aria-live="polite" data-stats-list></aside>
 
-      <!-- Bottom-Right Scale Legend & Minimal Square Zoom Controls -->
+      <!-- Bottom-Right Satellite Layer Toggle, Scale & Zoom Controls -->
       <footer class="um-bottom-right">
-        <div class="um-legend" aria-label="Garaiera eta aktibitate eskala">
-          <div class="um-legend__bar" aria-hidden="true">
-            <span style="background: #dfd6c5"></span>
-            <span style="background: #c7b69b"></span>
-            <span style="background: #ae9573"></span>
-            <span style="background: #8a6943"></span>
-          </div>
-          <div class="um-legend__labels">
-            <span>MENDIA</span>
-            <span>PLAZA 3D</span>
-          </div>
+        <button type="button" class="um-layer-toggle is-hybrid" data-action="toggle-labels" aria-pressed="true" title="Aldatu Satelite edo Hibridoa (kale-izenekin)">
+          <span class="um-layer-toggle__dot" aria-hidden="true"></span>
+          <span data-layer-label>HIBRIDOA</span>
+        </button>
+
+        <div class="um-zoom" aria-label="Mapa kontrolak">
+          <button type="button" class="um-zoom__btn" data-zoom="in" title="Hurbildu" aria-label="Hurbildu">+</button>
+          <button type="button" class="um-zoom__btn" data-zoom="out" title="Urrundu" aria-label="Urrundu">−</button>
+          <button type="button" class="um-zoom__btn um-zoom__btn--center" data-action="reset-overview" title="Urretxu zentratu" aria-label="Urretxu zentratu">◎</button>
         </div>
 
-        <div class="um-zoom" aria-label="Zoom kontrolak">
-          <button type="button" class="um-zoom__btn" data-zoom="in" aria-label="Hurbildu">+</button>
-          <button type="button" class="um-zoom__btn" data-zoom="out" aria-label="Urrundu">−</button>
-        </div>
+        <div class="um-attribution">Ortofotoa © Esri · Etiketak © CARTO</div>
       </footer>
     </section>
   `;
 
   const mapSection = root.querySelector('.urretxu-map');
-  const stageWrap = root.querySelector('.um-stage-wrap');
-  const vectorStage = root.querySelector('.um-vector-stage');
+  const viewportEl = root.querySelector('.um-sat-viewport');
+  const cameraEl = root.querySelector('.um-sat-camera');
+  const baseLayerEl = root.querySelector('[data-layer="base"]');
+  const satLayerEl = root.querySelector('[data-layer="sat"]');
+  const labelsLayerEl = root.querySelector('[data-layer="labels"]');
+  const pinEls = Array.from(root.querySelectorAll('.um-pin'));
+
   const navButtons = Array.from(root.querySelectorAll('[data-nav-key]'));
-  const regionPaths = Array.from(root.querySelectorAll('[data-region-id]'));
   const titleEl = root.querySelector('[data-ed-title]');
   const bodyEl = root.querySelector('[data-ed-body]');
   const statsEl = root.querySelector('[data-stats-list]');
@@ -302,35 +222,251 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
   const loadFillEl = root.querySelector('[data-load-fill]');
   const markerStatusEls = Array.from(root.querySelectorAll('[data-marker-status]'));
   const zoomBtns = Array.from(root.querySelectorAll('[data-zoom]'));
+  const labelsToggleBtn = root.querySelector('[data-action="toggle-labels"]');
+  const labelsToggleText = root.querySelector('[data-layer-label]');
 
-  function clampPan() {
-    if (zoom <= 1.01) {
-      panX = 0;
-      panY = 0;
-      return;
+  function clampCoords() {
+    // Keep view safely centered around Urretxu / Irimo / Santa Barbara
+    viewLat = clamp(viewLat, 43.070, 43.118);
+    viewLon = clamp(viewLon, -2.355, -2.285);
+    zoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+  }
+
+  function makeTileImg(src) {
+    const img = document.createElement('img');
+    img.className = 'um-tile';
+    img.decoding = 'async';
+    img.loading = 'eager';
+    img.draggable = false;
+    img.alt = '';
+    img.addEventListener('load', () => {
+      img.classList.add('is-loaded');
+    });
+    img.addEventListener('error', () => {
+      img.classList.add('is-error');
+    });
+    img.src = src;
+    if (img.complete && img.naturalWidth > 0) {
+      img.classList.add('is-loaded');
     }
-    const maxOffset = (vectorStage.clientWidth || 480) * 0.34 * (zoom - 1);
-    panX = Math.max(-maxOffset, Math.min(maxOffset, panX));
-    panY = Math.max(-maxOffset, Math.min(maxOffset, panY));
+    return img;
   }
 
-  function applyTransform() {
-    clampPan();
-    vectorStage.style.setProperty('--map-zoom', String(zoom));
-    vectorStage.style.setProperty('--map-pan-x', `${panX.toFixed(1)}px`);
-    vectorStage.style.setProperty('--map-pan-y', `${panY.toFixed(1)}px`);
+  function syncTileLayer(layerEl, cacheMap, urlTemplate, tileZoom, vw, vh, centerPx, maxTiles = 64) {
+    const scale = Math.pow(2, zoom - tileZoom);
+    const tileScreenSize = TILE_SIZE * scale;
+    const centerTilePx = latLonToWorldPx(viewLat, viewLon, tileZoom);
+
+    // World origin in tileZoom pixel space for top-left of viewport
+    const leftPx = centerTilePx.x - vw / (2 * scale);
+    const rightPx = centerTilePx.x + vw / (2 * scale);
+    const topPx = centerTilePx.y - vh / (2 * scale);
+    const bottomPx = centerTilePx.y + vh / (2 * scale);
+
+    const maxTileIdx = (1 << tileZoom) - 1;
+    const x0 = clamp(Math.floor(leftPx / TILE_SIZE) - 1, 0, maxTileIdx);
+    const x1 = clamp(Math.floor(rightPx / TILE_SIZE) + 1, 0, maxTileIdx);
+    const y0 = clamp(Math.floor(topPx / TILE_SIZE) - 1, 0, maxTileIdx);
+    const y1 = clamp(Math.floor(bottomPx / TILE_SIZE) + 1, 0, maxTileIdx);
+
+    const wantedKeys = new Set();
+    for (let ty = y0; ty <= y1; ty++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        const key = `${tileZoom}/${tx}/${ty}`;
+        wantedKeys.add(key);
+
+        let entry = cacheMap.get(key);
+        if (!entry) {
+          const url = urlTemplate
+            .replace('{z}', String(tileZoom))
+            .replace('{x}', String(tx))
+            .replace('{y}', String(ty));
+          const img = makeTileImg(url);
+          entry = { key, img, lastUsed: performance.now() };
+          cacheMap.set(key, entry);
+          layerEl.appendChild(img);
+        } else {
+          entry.lastUsed = performance.now();
+          if (!entry.img.parentElement) {
+            layerEl.appendChild(entry.img);
+          }
+        }
+
+        const worldTileX = tx * TILE_SIZE;
+        const worldTileY = ty * TILE_SIZE;
+        const screenX = vw * 0.5 + (worldTileX - centerTilePx.x) * scale;
+        const screenY = vh * 0.5 + (worldTileY - centerTilePx.y) * scale;
+
+        entry.img.style.width = `${Math.ceil(tileScreenSize + 0.8)}px`;
+        entry.img.style.height = `${Math.ceil(tileScreenSize + 0.8)}px`;
+        entry.img.style.transform = `translate3d(${screenX.toFixed(1)}px, ${screenY.toFixed(1)}px, 0)`;
+        entry.img.style.display = '';
+      }
+    }
+
+    // Hide offscreen tiles, evict oldest beyond cache limit
+    for (const [key, entry] of cacheMap.entries()) {
+      if (!wantedKeys.has(key)) {
+        entry.img.style.display = 'none';
+      }
+    }
+    if (cacheMap.size > maxTiles) {
+      const sorted = Array.from(cacheMap.values())
+        .filter((e) => !wantedKeys.has(e.key))
+        .sort((a, b) => a.lastUsed - b.lastUsed);
+      const excess = cacheMap.size - maxTiles;
+      for (let i = 0; i < Math.min(excess, sorted.length); i++) {
+        const drop = sorted[i];
+        drop.img.remove();
+        cacheMap.delete(drop.key);
+      }
+    }
+
+    // Reference param avoids unused lint warning if ever checked
+    void centerPx;
   }
 
-  function setZoom(next) {
-    zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next));
-    applyTransform();
+  function renderMap() {
+    if (!viewportEl) return;
+    clampCoords();
+
+    const vw = Math.max(1, viewportEl.clientWidth || window.innerWidth);
+    const vh = Math.max(1, viewportEl.clientHeight || window.innerHeight);
+    const centerPx = latLonToWorldPx(viewLat, viewLon, zoom);
+
+    // Subtle Google-Earth / satellite camera tilt aesthetic stays 2D crisp for zero label blur
+    const satZoom = clamp(Math.floor(zoom), 14, 18);
+    // Keep z=15 always rendered beneath so zooming/panning never reveals bare background
+    syncTileLayer(baseLayerEl, baseTiles, ESRI_SATELLITE_URL, 15, vw, vh, centerPx, 36);
+    if (satZoom !== 15) {
+      syncTileLayer(satLayerEl, satTiles, ESRI_SATELLITE_URL, satZoom, vw, vh, centerPx, 72);
+    } else {
+      for (const entry of satTiles.values()) {
+        entry.img.style.display = 'none';
+      }
+    }
+
+    if (hybridLabels) {
+      const lblZoom = clamp(Math.floor(zoom), 14, 18);
+      syncTileLayer(labelsLayerEl, labelTiles, CARTO_LABELS_URL, lblZoom, vw, vh, centerPx, 64);
+    }
+
+    // Project all 4 interactive 3D pins to screen pixels
+    for (const pinEl of pinEls) {
+      const sceneId = pinEl.dataset.sceneId;
+      const gps = URRETXU_GPS_POINTS[sceneId];
+      if (!gps) continue;
+      const pPx = latLonToWorldPx(gps.lat, gps.lon, zoom);
+      const sx = vw * 0.5 + (pPx.x - centerPx.x);
+      const sy = vh * 0.5 + (pPx.y - centerPx.y);
+      pinEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
+
+      const pinMeta = pinBySceneId.get(sceneId);
+      const isSelected = Boolean(pinMeta && activeKey === pinMeta.regionId);
+      pinEl.classList.toggle('is-active', isSelected);
+    }
+
+    mapDirty = false;
   }
 
-  function resetView() {
-    zoom = 1;
-    panX = 0;
-    panY = 0;
-    applyTransform();
+  function stopAnimations() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    flyAnim = null;
+    inertiaVx = 0;
+    inertiaVy = 0;
+  }
+
+  function startFrameLoop() {
+    if (rafId) return;
+    let prevTime = performance.now();
+
+    const tick = (now) => {
+      rafId = 0;
+      if (!visible) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - prevTime) / 1000));
+      prevTime = now;
+
+      let keepRunning = false;
+
+      if (flyAnim) {
+        const t = clamp((now - flyAnim.startTime) / flyAnim.duration, 0, 1);
+        const e = easeInOutCubic(t);
+        viewLat = flyAnim.fromLat + (flyAnim.toLat - flyAnim.fromLat) * e;
+        viewLon = flyAnim.fromLon + (flyAnim.toLon - flyAnim.fromLon) * e;
+        zoom = flyAnim.fromZoom + (flyAnim.toZoom - flyAnim.fromZoom) * e;
+        mapDirty = true;
+        if (t < 1) {
+          keepRunning = true;
+        } else {
+          flyAnim = null;
+        }
+      } else if (Math.abs(inertiaVx) > 1.5 || Math.abs(inertiaVy) > 1.5) {
+        const centerPx = latLonToWorldPx(viewLat, viewLon, zoom);
+        const nextGeo = worldPxToLatLon(centerPx.x - inertiaVx * dt, centerPx.y - inertiaVy * dt, zoom);
+        viewLat = nextGeo.lat;
+        viewLon = nextGeo.lon;
+        const decay = Math.exp(-7.5 * dt);
+        inertiaVx *= decay;
+        inertiaVy *= decay;
+        mapDirty = true;
+        keepRunning = true;
+      }
+
+      if (mapDirty) {
+        renderMap();
+      }
+      if (keepRunning) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function flyTo(lat, lon, targetZoom, duration = 680) {
+    flyAnim = {
+      startTime: performance.now(),
+      duration,
+      fromLat: viewLat,
+      fromLon: viewLon,
+      fromZoom: zoom,
+      toLat: clamp(lat, 43.070, 43.118),
+      toLon: clamp(lon, -2.355, -2.285),
+      toZoom: clamp(targetZoom, MIN_ZOOM, MAX_ZOOM),
+    };
+    inertiaVx = 0;
+    inertiaVy = 0;
+    startFrameLoop();
+  }
+
+  function zoomAtPoint(nextZoom, clientX = null, clientY = null) {
+    const clampedZoom = clamp(nextZoom, MIN_ZOOM, MAX_ZOOM);
+    if (Math.abs(clampedZoom - zoom) < 1e-4) return;
+    flyAnim = null;
+    inertiaVx = 0;
+    inertiaVy = 0;
+
+    if (clientX !== null && clientY !== null && viewportEl) {
+      const rect = viewportEl.getBoundingClientRect();
+      const dx = clientX - (rect.left + rect.width * 0.5);
+      const dy = clientY - (rect.top + rect.height * 0.5);
+      const beforeCenter = latLonToWorldPx(viewLat, viewLon, zoom);
+      const cursorWorldOld = { x: beforeCenter.x + dx, y: beforeCenter.y + dy };
+      const cursorGeo = worldPxToLatLon(cursorWorldOld.x, cursorWorldOld.y, zoom);
+      zoom = clampedZoom;
+      const cursorWorldNew = latLonToWorldPx(cursorGeo.lat, cursorGeo.lon, zoom);
+      const newCenterGeo = worldPxToLatLon(cursorWorldNew.x - dx, cursorWorldNew.y - dy, zoom);
+      viewLat = newCenterGeo.lat;
+      viewLon = newCenterGeo.lon;
+    } else {
+      zoom = clampedZoom;
+    }
+
+    mapDirty = true;
+    renderMap();
   }
 
   function getActiveEntry() {
@@ -360,13 +496,10 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
       btn.setAttribute('aria-current', isCurrent ? 'page' : 'false');
     });
 
-    regionPaths.forEach((path) => {
-      const rid = path.dataset.regionId;
-      const isSelected = activeKey !== 'urretxu' && rid === activeKey;
-      const isDimmed = activeKey !== 'urretxu' && rid !== activeKey;
-      path.classList.toggle('is-selected', isSelected);
-      path.classList.toggle('is-dimmed', isDimmed);
-    });
+    for (const pinEl of pinEls) {
+      const pinMeta = pinBySceneId.get(pinEl.dataset.sceneId);
+      pinEl.classList.toggle('is-active', Boolean(pinMeta && activeKey === pinMeta.regionId));
+    }
 
     syncLoadUi();
   }
@@ -432,44 +565,42 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
     pendingPin = null;
     activeKey = targetPin.regionId;
     renderEditorial();
-
-    // Keep the 2D Urretxu map 100% opaque while main.js loads/compiles the target plaza
-    // so the previous 3D plaza (e.g. Ayuntamiento) NEVER flashes behind the transition!
-    // main.js calls playDiveAndHide(sceneId) once the target plaza frame 0 is rendered.
     onSelectLocation(targetPin);
+  }
+
+  function getOverviewView() {
+    const vw = viewportEl?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
+    if (vw < 900) {
+      const mobileZoom = clamp(15.6 - Math.log2(900 / Math.max(320, vw)) * 0.78, 14.35, 15.4);
+      return {
+        lat: URRETXU_GPS_CENTER.lat - 0.0014,
+        lon: URRETXU_GPS_CENTER.lon,
+        zoom: mobileZoom,
+      };
+    }
+    return {
+      lat: URRETXU_GPS_CENTER.lat,
+      lon: URRETXU_GPS_CENTER.lon,
+      zoom: URRETXU_GPS_CENTER.zoom,
+    };
+  }
+
+  function focusKey(key) {
+    activeKey = key || 'urretxu';
+    renderEditorial();
+    if (activeKey === 'urretxu') {
+      const ov = getOverviewView();
+      flyTo(ov.lat, ov.lon, ov.zoom, 650);
+      return;
+    }
+    const gps = URRETXU_GPS_POINTS[activeKey] || URRETXU_GPS_CENTER;
+    flyTo(gps.lat, gps.lon, gps.zoom, 650);
   }
 
   // Event bindings
   navButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
-      activeKey = btn.dataset.navKey || 'urretxu';
-      renderEditorial();
-    });
-  });
-
-  regionPaths.forEach((path) => {
-    const handleRegionActivate = () => {
-      const rid = path.dataset.regionId;
-      if (!rid) return;
-      const regionPin = pinByRegionId.get(rid);
-      if (regionPin?.available) {
-        triggerEnterPlaza(regionPin.sceneId);
-      } else {
-        activeKey = activeKey === rid ? 'urretxu' : rid;
-        renderEditorial();
-      }
-    };
-
-    path.addEventListener('click', (e) => {
-      e.stopPropagation();
-      handleRegionActivate();
-    });
-
-    path.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        handleRegionActivate();
-      }
+      focusKey(btn.dataset.navKey || 'urretxu');
     });
   });
 
@@ -487,60 +618,204 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
     });
   });
 
-  root.querySelector('[data-action="reset-overview"]')?.addEventListener('click', () => {
-    activeKey = 'urretxu';
-    resetView();
-    renderEditorial();
+  root.querySelectorAll('[data-action="reset-overview"]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      focusKey('urretxu');
+    });
   });
 
   zoomBtns.forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      setZoom(btn.dataset.zoom === 'in' ? zoom + 0.3 : zoom - 0.3);
+      flyAnim = null;
+      const step = btn.dataset.zoom === 'in' ? 0.55 : -0.55;
+      flyTo(viewLat, viewLon, zoom + step, 240);
     });
   });
 
-  stageWrap.addEventListener(
+  if (labelsToggleBtn) {
+    labelsToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      hybridLabels = !hybridLabels;
+      labelsLayerEl.classList.toggle('is-visible', hybridLabels);
+      labelsToggleBtn.classList.toggle('is-hybrid', hybridLabels);
+      labelsToggleBtn.setAttribute('aria-pressed', String(hybridLabels));
+      if (labelsToggleText) {
+        labelsToggleText.textContent = hybridLabels ? 'HIBRIDOA' : 'SATELITEA';
+      }
+      if (hybridLabels) {
+        mapDirty = true;
+        renderMap();
+      }
+    });
+  }
+
+  viewportEl.addEventListener(
     'wheel',
     (e) => {
       if (!visible || entering) return;
       e.preventDefault();
-      setZoom(zoom + (e.deltaY < 0 ? 0.16 : -0.16));
+      const delta = e.deltaY < 0 ? 0.35 : -0.35;
+      zoomAtPoint(zoom + delta, e.clientX, e.clientY);
     },
     { passive: false }
   );
 
-  // Subtle drag pan when zoomed
+  viewportEl.addEventListener('dblclick', (e) => {
+    if (!visible || entering || e.target.closest('.um-pin')) return;
+    e.preventDefault();
+    zoomAtPoint(zoom + 0.9, e.clientX, e.clientY);
+  });
+
+  const activePointers = new Map();
   let dragging = false;
-  let dragStartX = 0;
-  let dragStartY = 0;
-  let origPanX = 0;
-  let origPanY = 0;
+  let dragPointerId = null;
+  let dragLastX = 0;
+  let dragLastY = 0;
+  let pinchLastDist = 0;
+  let pinchLastMidX = 0;
+  let pinchLastMidY = 0;
 
-  stageWrap.addEventListener('pointerdown', (e) => {
-    if (entering || zoom <= 1.01 || e.target.closest('.um-marker')) return;
-    dragging = true;
-    dragStartX = e.clientX;
-    dragStartY = e.clientY;
-    origPanX = panX;
-    origPanY = panY;
+  function computePinchMetrics() {
+    const pts = Array.from(activePointers.values());
+    const dx = pts[1].x - pts[0].x;
+    const dy = pts[1].y - pts[0].y;
+    return {
+      dist: Math.hypot(dx, dy),
+      midX: (pts[0].x + pts[1].x) * 0.5,
+      midY: (pts[0].y + pts[1].y) * 0.5,
+    };
+  }
+
+  viewportEl.addEventListener('pointerdown', (e) => {
+    if (entering || e.target.closest('.um-pin')) return;
+    stopAnimations();
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try {
+      viewportEl.setPointerCapture(e.pointerId);
+    } catch (_) {
+      // Ignore capture errors on synthetic events
+    }
+
+    if (activePointers.size === 2) {
+      dragging = false;
+      dragPointerId = null;
+      inertiaVx = 0;
+      inertiaVy = 0;
+      const m = computePinchMetrics();
+      pinchLastDist = m.dist;
+      pinchLastMidX = m.midX;
+      pinchLastMidY = m.midY;
+      viewportEl.classList.add('is-dragging');
+    } else if (activePointers.size === 1) {
+      dragging = true;
+      dragPointerId = e.pointerId;
+      dragLastX = e.clientX;
+      dragLastY = e.clientY;
+      lastDragTime = performance.now();
+      viewportEl.classList.add('is-dragging');
+    }
   });
 
-  stageWrap.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    panX = origPanX + (e.clientX - dragStartX);
-    panY = origPanY + (e.clientY - dragStartY);
-    applyTransform();
+  viewportEl.addEventListener('pointermove', (e) => {
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size >= 2) {
+      const m = computePinchMetrics();
+      if (pinchLastDist > 8 && m.dist > 8) {
+        const panDx = m.midX - pinchLastMidX;
+        const panDy = m.midY - pinchLastMidY;
+        if (panDx !== 0 || panDy !== 0) {
+          const centerPx = latLonToWorldPx(viewLat, viewLon, zoom);
+          const nextGeo = worldPxToLatLon(centerPx.x - panDx, centerPx.y - panDy, zoom);
+          viewLat = nextGeo.lat;
+          viewLon = nextGeo.lon;
+        }
+        const zoomDelta = Math.log2(m.dist / pinchLastDist);
+        if (Math.abs(zoomDelta) > 1e-4) {
+          zoomAtPoint(zoom + zoomDelta, m.midX, m.midY);
+        } else {
+          renderMap();
+        }
+      }
+      pinchLastDist = m.dist;
+      pinchLastMidX = m.midX;
+      pinchLastMidY = m.midY;
+      return;
+    }
+
+    if (!dragging || e.pointerId !== dragPointerId) return;
+    const now = performance.now();
+    const dx = e.clientX - dragLastX;
+    const dy = e.clientY - dragLastY;
+    const dt = Math.max(0.008, (now - lastDragTime) / 1000);
+    dragLastX = e.clientX;
+    dragLastY = e.clientY;
+    lastDragTime = now;
+
+    const centerPx = latLonToWorldPx(viewLat, viewLon, zoom);
+    const nextGeo = worldPxToLatLon(centerPx.x - dx, centerPx.y - dy, zoom);
+    viewLat = nextGeo.lat;
+    viewLon = nextGeo.lon;
+    inertiaVx = clamp(dx / dt, -1600, 1600);
+    inertiaVy = clamp(dy / dt, -1600, 1600);
+    renderMap();
   });
 
-  const endDrag = () => {
-    dragging = false;
+  const endDrag = (e) => {
+    if (!e || !activePointers.has(e.pointerId)) return;
+    activePointers.delete(e.pointerId);
+    try {
+      viewportEl.releasePointerCapture?.(e.pointerId);
+    } catch (_) {
+      // Ignore release errors
+    }
+
+    if (activePointers.size === 1) {
+      const [remId, remPt] = activePointers.entries().next().value;
+      dragging = true;
+      dragPointerId = remId;
+      dragLastX = remPt.x;
+      dragLastY = remPt.y;
+      lastDragTime = performance.now();
+      inertiaVx = 0;
+      inertiaVy = 0;
+      pinchLastDist = 0;
+      return;
+    }
+
+    if (activePointers.size === 0) {
+      const wasDragging = dragging;
+      dragging = false;
+      dragPointerId = null;
+      pinchLastDist = 0;
+      viewportEl.classList.remove('is-dragging');
+      if (
+        wasDragging &&
+        performance.now() - lastDragTime < 80 &&
+        (Math.abs(inertiaVx) > 25 || Math.abs(inertiaVy) > 25)
+      ) {
+        startFrameLoop();
+      } else {
+        inertiaVx = 0;
+        inertiaVy = 0;
+      }
+    }
   };
-  stageWrap.addEventListener('pointerup', endDrag);
-  stageWrap.addEventListener('pointercancel', endDrag);
+  viewportEl.addEventListener('pointerup', endDrag);
+  viewportEl.addEventListener('pointercancel', endDrag);
+
+  const onResize = () => {
+    if (visible) {
+      mapDirty = true;
+      renderMap();
+    }
+  };
+  window.addEventListener('resize', onResize, { passive: true });
 
   renderEditorial();
-  applyTransform();
 
   return {
     show() {
@@ -551,18 +826,36 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
         clearTimeout(enterTimer);
         enterTimer = null;
       }
+      stopAnimations();
+      activePointers.clear();
+      dragging = false;
+      dragPointerId = null;
+      pinchLastDist = 0;
       activeKey = 'urretxu';
-      resetView();
+      const ov = getOverviewView();
+      viewLat = ov.lat;
+      viewLon = ov.lon;
+      zoom = ov.zoom;
       renderEditorial();
       mapSection.classList.remove('is-entering');
       mapSection.classList.add('is-visible');
       mapSection.setAttribute('aria-hidden', 'false');
+      cameraEl.style.setProperty('--dive-x', '50%');
+      cameraEl.style.setProperty('--dive-y', '50%');
+      requestAnimationFrame(() => {
+        if (visible) renderMap();
+      });
     },
 
     hide() {
       visible = false;
       entering = false;
       pendingPin = null;
+      stopAnimations();
+      activePointers.clear();
+      dragging = false;
+      dragPointerId = null;
+      pinchLastDist = 0;
       if (enterTimer) {
         clearTimeout(enterTimer);
         enterTimer = null;
@@ -573,15 +866,20 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
 
     playDiveAndHide(requestedSceneId = null) {
       if (!visible) return Promise.resolve();
+      stopAnimations();
       const targetSceneId =
         requestedSceneId ||
-        (pinByRegionId.get(activeKey)?.sceneId) ||
+        pinByRegionId.get(activeKey)?.sceneId ||
         primaryPin.sceneId;
-      const pt = pointBySceneId[targetSceneId] || IPARRAGIRRE_PLAZA_POINT;
-      const diveX = ((pt.x / URRETXU_SVG_VIEWBOX.width) * 100).toFixed(2);
-      const diveY = ((pt.y / URRETXU_SVG_VIEWBOX.height) * 100).toFixed(2);
-      vectorStage.style.setProperty('--dive-x', `${diveX}%`);
-      vectorStage.style.setProperty('--dive-y', `${diveY}%`);
+      const gps = URRETXU_GPS_POINTS[targetSceneId] || URRETXU_GPS_CENTER;
+      const vw = Math.max(1, viewportEl.clientWidth || window.innerWidth);
+      const vh = Math.max(1, viewportEl.clientHeight || window.innerHeight);
+      const centerPx = latLonToWorldPx(viewLat, viewLon, zoom);
+      const pinPx = latLonToWorldPx(gps.lat, gps.lon, zoom);
+      const sx = ((vw * 0.5 + (pinPx.x - centerPx.x)) / vw) * 100;
+      const sy = ((vh * 0.5 + (pinPx.y - centerPx.y)) / vh) * 100;
+      cameraEl.style.setProperty('--dive-x', `${clamp(sx, 10, 90).toFixed(2)}%`);
+      cameraEl.style.setProperty('--dive-y', `${clamp(sy, 10, 90).toFixed(2)}%`);
       mapSection.classList.add('is-entering');
 
       if (enterTimer) clearTimeout(enterTimer);
@@ -594,7 +892,7 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
           mapSection.classList.remove('is-visible', 'is-entering');
           mapSection.setAttribute('aria-hidden', 'true');
           resolve();
-        }, 360);
+        }, 380);
       });
     },
 
@@ -627,10 +925,9 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
       }
     },
 
-    setLoadState({ ready, progress, label } = {}) {
+    setLoadState({ ready, progress } = {}) {
       if (typeof ready === 'boolean') loadReady = ready;
       if (Number.isFinite(progress)) loadProgress = Math.max(0, Math.min(100, progress));
-      if (typeof label === 'string') loadLabel = label;
       syncLoadUi();
 
       if (loadReady && pendingPin && visible && !entering) {
@@ -644,10 +941,15 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
       visible = false;
       entering = false;
       pendingPin = null;
+      stopAnimations();
+      window.removeEventListener('resize', onResize);
       if (enterTimer) {
         clearTimeout(enterTimer);
         enterTimer = null;
       }
+      baseTiles.clear();
+      satTiles.clear();
+      labelTiles.clear();
       root.classList.remove('urretxu-map-root');
       root.replaceChildren();
     },

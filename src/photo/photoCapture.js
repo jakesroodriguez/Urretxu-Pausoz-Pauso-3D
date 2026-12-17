@@ -371,6 +371,7 @@ export function capturePlazaPhoto({
   renderer,
   scene,
   camera,
+  renderScene = null,
   filter = 'jatorrizkoa',
   timeOfDay = 'day',
   weather = 'clear',
@@ -386,7 +387,11 @@ export function capturePlazaPhoto({
   const activeFilter = VALID_FILTERS.has(filter) ? filter : 'jatorrizkoa';
 
   // preserveDrawingBuffer: false denean ere bufferra irakurgarri egoteko render sinkronoa
-  renderer.render(scene, camera);
+  if (typeof renderScene === 'function') {
+    renderScene();
+  } else {
+    renderer.render(scene, camera);
+  }
 
   const sourceCanvas = renderer.domElement;
   const width = Math.max(1, sourceCanvas.width || sourceCanvas.clientWidth || 1280);

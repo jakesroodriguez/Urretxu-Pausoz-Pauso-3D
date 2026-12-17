@@ -380,6 +380,7 @@ async function bootstrap() {
             renderer: plazaScene.renderer,
             scene: plazaScene.scene,
             camera: plazaScene.camera,
+            renderScene: () => plazaScene.render(),
             onOpenChange: (open) => {
               photoModeOpen = Boolean(open);
               if (photoModeOpen && controller.isLocked()) {
@@ -1007,7 +1008,7 @@ async function bootstrap() {
 
     introFlyIn.prime(spawnCfg);
     plazaScene.resize();
-    plazaScene.renderer.render(plazaScene.scene, plazaScene.camera);
+    plazaScene.render();
     introFlyIn.warmUp(plazaScene.renderer, plazaScene.scene, plazaScene.camera);
 
     ready = true;
@@ -1050,7 +1051,7 @@ async function bootstrap() {
       const spawnCfg = metadata?.spawn || cfg.fallbackSpawn;
       introFlyIn?.prime?.(spawnCfg);
       if (plazaScene) {
-        plazaScene.renderer.render(plazaScene.scene, plazaScene.camera);
+        plazaScene.render();
       }
 
       startAnimationLoop();
@@ -1189,7 +1190,7 @@ async function bootstrap() {
         fireworks.update(dt);
       }
 
-      plazaScene.renderer.render(plazaScene.scene, plazaScene.camera);
+      plazaScene.render();
       hud?.updatePlayerState?.(state, currentFps);
     }
 
