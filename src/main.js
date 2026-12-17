@@ -28,14 +28,12 @@ const PRELOAD_ORDER = [
   'iparragirre-plaza',
   'pagoeta-plaza',
   'gernikako-arbola-plaza',
-  'santa-barbara',
 ];
 
 const EXPECTED_GLB_BYTES = {
   'iparragirre-plaza': 1925420,
   'pagoeta-plaza': 4196840,
   'gernikako-arbola-plaza': 2917904,
-  'santa-barbara': 1422012,
 };
 
 const SCENE_CONFIGS = {
@@ -50,12 +48,6 @@ const SCENE_CONFIGS = {
     glbUrl: './models/pagoeta_plaza.glb?v=3',
     label: 'Pagoeta Plaza',
     fallbackSpawn: { position: [-2.0, 1.7, 9.8], lookAt: [1.5, 5.5, -4.0] },
-  },
-  'santa-barbara': {
-    metaUrl: './models/santa_barbara_metadata.json?v=8',
-    glbUrl: './models/santa_barbara.glb?v=9',
-    label: 'Santa Bárbara',
-    fallbackSpawn: { position: [0.5, 0.0, 9.5], lookAt: [0.0, 3.2, -5.0] },
   },
   'gernikako-arbola-plaza': {
     metaUrl: './models/gernikako_arbola_metadata.json?v=4',
@@ -1343,7 +1335,7 @@ async function bootstrap() {
   // ============================================================================
   async function preloadAllLocations() {
     try {
-      preloader.setProgress(2, '3D motorra eta lau plazak deskargatzen…');
+      preloader.setProgress(2, '3D motorra eta hiru plazak deskargatzen…');
 
       const totalExpectedBytes = PRELOAD_ORDER.reduce(
         (sum, id) => sum + (EXPECTED_GLB_BYTES[id] || 2500000),

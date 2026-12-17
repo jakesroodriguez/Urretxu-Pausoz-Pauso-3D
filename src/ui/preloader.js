@@ -2,7 +2,6 @@ import {
   GERNIKAKO_ARBOLA_POINT,
   IPARRAGIRRE_PLAZA_POINT,
   PAGOETA_PLAZA_POINT,
-  SANTA_BARBARA_POINT,
   URRETXU_OUTLINE_PATH,
   URRETXU_REGIONS,
   URRETXU_SVG_VIEWBOX,
@@ -30,13 +29,6 @@ const PLAZA_ENTRIES = [
     label: '03 · GERNIKAKO ARBOLA',
     point: GERNIKAKO_ARBOLA_POINT,
     labelOffset: { dx: 11, dy: -6 },
-  },
-  {
-    sceneId: 'santa-barbara',
-    code: '04',
-    label: '04 · SANTA BÁRBARA',
-    point: SANTA_BARBARA_POINT,
-    labelOffset: { dx: -24, dy: -11 },
   },
 ];
 

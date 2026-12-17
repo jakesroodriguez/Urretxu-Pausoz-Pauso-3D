@@ -64,22 +64,6 @@ export const URRETXU_PINS = [
     ],
   },
   {
-    id: 'santa-barbara',
-    regionId: 'santa-barbara',
-    navLabel: 'SANTA BÁRBARA',
-    name: 'SANTA BÁRBARA',
-    shortLabel: 'SANTA BÁRBARA',
-    description:
-      'Santa Barbara baseliza historikoa, merendalekua parrillarekin, haur-parke berritua, 22 m-ko tirolina eta 5 metroko eserleku erraldoia, 3D ibilaldi osoan esploratzeko prest.',
-    available: true,
-    sceneId: 'santa-barbara',
-    stats: [
-      { value: '560 m', label: 'baselizaren eta miradorearen garaiera' },
-      { value: '5,00 m', label: 'Douglas pinuzko eserleku erraldoia' },
-      { value: '3D · 1:1', label: 'baseliza eta eserlekua esploratzeko prest' },
-    ],
-  },
-  {
     id: 'gernikako-arbola-plaza',
     regionId: 'labeaga',
     navLabel: 'GERNIKAKO ARBOLA',
@@ -129,12 +113,12 @@ export const URRETXU_SECTOR_DETAILS = {
     navLabel: 'SANTA BÁRBARA',
     title: 'SANTA BÁRBARA',
     description:
-      'Santa Barbara baseliza historikoa, merendalekua parrillarekin, haur-parke berritua, 22 m-ko tirolina eta 5 metroko eserleku erraldoia, 3D ibilaldi osoan esploratzeko prest.',
-    pinId: 'santa-barbara',
+      'Santa Barbara baselizaren eta merendalekuaren inguru naturala, Urretxuko gailur-hegaletan kokatutako aisialdi-gunea.',
+    pinId: null,
     stats: [
       { value: '560 m', label: 'baselizaren eta miradorearen garaiera' },
       { value: '5,00 m', label: 'Douglas pinuzko eserleku erraldoia' },
-      { value: '3D · 1:1', label: 'baseliza eta eserlekua esploratzeko prest' },
+      { value: 'Laster', label: 'hurrengo 3D kokapenen artean' },
     ],
   },
   labeaga: {
@@ -217,7 +201,7 @@ export const URRETXU_SECTOR_DETAILS = {
   },
 };
 
-export const TOP_NAV_ITEMS = ['urretxu', 'iparragirre', 'irimo', 'santa-barbara', 'labeaga', 'elizalde'];
+export const TOP_NAV_ITEMS = ['urretxu', 'iparragirre', 'irimo', 'labeaga', 'elizalde'];
 
 export function getAvailablePins() {
   return URRETXU_PINS.filter((pin) => pin.available);

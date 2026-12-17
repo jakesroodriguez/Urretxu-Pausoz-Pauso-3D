@@ -8,7 +8,6 @@ import {
   GERNIKAKO_ARBOLA_POINT,
   IPARRAGIRRE_PLAZA_POINT,
   PAGOETA_PLAZA_POINT,
-  SANTA_BARBARA_POINT,
   URRETXU_OUTLINE_PATH,
   URRETXU_REGIONS,
   URRETXU_SVG_VIEWBOX,
@@ -41,7 +40,6 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
   const pointBySceneId = {
     'iparragirre-plaza': IPARRAGIRRE_PLAZA_POINT,
     'pagoeta-plaza': PAGOETA_PLAZA_POINT,
-    'santa-barbara': SANTA_BARBARA_POINT,
     'gernikako-arbola-plaza': GERNIKAKO_ARBOLA_POINT,
   };
   let activeKey = 'urretxu';
@@ -87,8 +85,6 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
   const py = IPARRAGIRRE_PLAZA_POINT.y;
   const ppx = PAGOETA_PLAZA_POINT.x;
   const ppy = PAGOETA_PLAZA_POINT.y;
-  const sbx = SANTA_BARBARA_POINT.x;
-  const sby = SANTA_BARBARA_POINT.y;
   const gax = GERNIKAKO_ARBOLA_POINT.x;
   const gay = GERNIKAKO_ARBOLA_POINT.y;
 
@@ -103,17 +99,6 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
       card: { x: 386, y: 104, w: 206, h: 52 },
       anchor: { x: 492, y: 156 },
       points: '492,156 492,208 472.2,271',
-    },
-    {
-      sceneId: 'santa-barbara',
-      regionId: 'santa-barbara',
-      label: 'SANTA BÁRBARA',
-      ariaLabel: 'Santa Bárbara — Sakatu 3D eremuan sartzeko',
-      x: sbx,
-      y: sby,
-      card: { x: 64, y: 166, w: 184, h: 52 },
-      anchor: { x: 248, y: 192 },
-      points: '248,192 296,192 367.5,317.7',
     },
     {
       sceneId: 'pagoeta-plaza',
@@ -401,13 +386,11 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
       ctaTextEl.textContent =
         activeKey === 'pagoeta'
           ? 'SARTU PAGOETA 3Dn'
-          : activeKey === 'santa-barbara'
-            ? 'SARTU SANTA BARBARA 3Dn'
-            : activeKey === 'labeaga'
-              ? 'SARTU GERNIKAKO ARBOLAN 3Dn'
-              : activeKey === 'iparragirre'
-                ? 'SARTU 3D PLAZAN'
-                : `${selectedPin.navLabel} 3D`;
+          : activeKey === 'labeaga'
+            ? 'SARTU GERNIKAKO ARBOLAN 3Dn'
+            : activeKey === 'iparragirre'
+              ? 'SARTU 3D PLAZAN'
+              : `${selectedPin.navLabel} 3D`;
       setMarkerStatus('3D · SARTU ↗');
     } else if (pendingPin) {
       ctaTextEl.textContent = `KARGATZEN · ${pct}%`;
@@ -624,9 +607,6 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
         renderEditorial();
       } else if (id === 'pagoeta-plaza' || id === 'pagoeta') {
         activeKey = 'pagoeta';
-        renderEditorial();
-      } else if (id === 'santa-barbara') {
-        activeKey = 'santa-barbara';
         renderEditorial();
       } else if (id === 'gernikako-arbola-plaza' || id === 'labeaga') {
         activeKey = 'labeaga';
