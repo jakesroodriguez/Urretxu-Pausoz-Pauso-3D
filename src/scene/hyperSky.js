@@ -8,26 +8,60 @@ import * as THREE from 'three';
 // ============================================================================
 
 function hash31(ix, iy, iz, seed) {
-  const n = Math.sin(ix * 127.1 + iy * 311.7 + iz * 74.7 + seed * 19.19) * 43758.5453123;
-  return n - Math.floor(n);
+  let h =
+    (Math.imul(ix | 0, 374761393) +
+      Math.imul(iy | 0, 668265263) +
+      Math.imul(iz | 0, 2147483647) +
+      Math.imul((seed * 1000) | 0, 1442695041)) |
+    0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 function hash33(ix, iy, iz, seed) {
-  const n1 = Math.sin(ix * 127.1 + iy * 311.7 + iz * 74.7 + seed * 17.3) * 43758.5453123;
-  const n2 = Math.sin(ix * 269.5 + iy * 183.3 + iz * 246.1 + seed * 31.7) * 43758.5453123;
-  const n3 = Math.sin(ix * 113.5 + iy * 271.9 + iz * 124.6 + seed * 53.1) * 43758.5453123;
-  return [n1 - Math.floor(n1), n2 - Math.floor(n2), n3 - Math.floor(n3)];
+  const base =
+    (Math.imul(ix | 0, 374761393) +
+      Math.imul(iy | 0, 668265263) +
+      Math.imul(iz | 0, 2246822519) +
+      Math.imul((seed * 1000) | 0, 1442695041)) |
+    0;
+  const a = base ^ 0x9e3779b9;
+  const b = (base + 0x85ebca6b) | 0;
+  const c = (base + 0xc2b2ae35) | 0;
+  const h1 = Math.imul(a ^ (a >>> 13), 1274126177);
+  const h2 = Math.imul(b ^ (b >>> 13), 1597334677);
+  const h3 = Math.imul(c ^ (c >>> 13), 2246822519);
+  return [
+    ((h1 ^ (h1 >>> 16)) >>> 0) / 4294967296,
+    ((h2 ^ (h2 >>> 16)) >>> 0) / 4294967296,
+    ((h3 ^ (h3 >>> 16)) >>> 0) / 4294967296,
+  ];
 }
 
 function hash21(ix, iy, seed) {
-  const n = Math.sin(ix * 127.1 + iy * 311.7 + seed * 74.7) * 43758.5453123;
-  return n - Math.floor(n);
+  let h =
+    (Math.imul(ix | 0, 374761393) +
+      Math.imul(iy | 0, 668265263) +
+      Math.imul((seed * 1000) | 0, 1442695041)) |
+    0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 function hash22(ix, iy, seed) {
-  const n1 = Math.sin(ix * 127.1 + iy * 311.7 + seed * 74.7) * 43758.5453123;
-  const n2 = Math.sin(ix * 269.5 + iy * 183.3 + seed * 191.3) * 43758.5453123;
-  return [n1 - Math.floor(n1), n2 - Math.floor(n2)];
+  const base =
+    (Math.imul(ix | 0, 374761393) +
+      Math.imul(iy | 0, 668265263) +
+      Math.imul((seed * 1000) | 0, 1442695041)) |
+    0;
+  const a = base ^ 0x9e3779b9;
+  const b = (base + 0x85ebca6b) | 0;
+  const h1 = Math.imul(a ^ (a >>> 13), 1274126177);
+  const h2 = Math.imul(b ^ (b >>> 13), 1597334677);
+  return [
+    ((h1 ^ (h1 >>> 16)) >>> 0) / 4294967296,
+    ((h2 ^ (h2 >>> 16)) >>> 0) / 4294967296,
+  ];
 }
 
 function tileableValue3D(nx, ny, nz, period, seed) {
@@ -926,7 +960,7 @@ function buildHyperSkyFragmentShader({ cloudSteps, lightSteps }) {
 
 export function createHyperSky({ isMobile = false } = {}) {
   const cloud3DTex = createCloud3DTexture(32);
-  const weatherMacroTex = createWeatherAndCirrusTexture(256);
+  const weatherMacroTex = createWeatherAndCirrusTexture(isMobile ? 128 : 192);
 
   const uniforms = {
     uCloud3D: { value: cloud3DTex },
@@ -977,8 +1011,8 @@ export function createHyperSky({ isMobile = false } = {}) {
   updateSunBasis();
 
   const fragShader = buildHyperSkyFragmentShader({
-    cloudSteps: isMobile ? 16 : 32,
-    lightSteps: isMobile ? 3 : 5,
+    cloudSteps: isMobile ? 14 : 24,
+    lightSteps: isMobile ? 3 : 4,
   });
 
   const material = new THREE.ShaderMaterial({

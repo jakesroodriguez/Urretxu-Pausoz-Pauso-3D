@@ -37,9 +37,9 @@
   opacity: 1;
   transform: translate3d(0, 0, 0);
   transition:
-    opacity 0.56s var(--up-ease),
-    transform 0.62s var(--up-ease),
-    visibility 0.62s;
+    opacity 0.32s var(--up-ease),
+    transform 0.36s var(--up-ease),
+    visibility 0.36s;
   will-change: opacity, transform;
 }
 

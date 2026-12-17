@@ -3,48 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-
-const PHOTOGRAPHIC_FINISH_SHADER = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uContrast: { value: 1.038 },
-    uSaturation: { value: 1.045 },
-    uVignette: { value: 0.12 },
-  },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform float uContrast;
-    uniform float uSaturation;
-    uniform float uVignette;
-    varying vec2 vUv;
-
-    void main() {
-      vec4 texel = texture2D(tDiffuse, vUv);
-      vec3 col = texel.rgb;
-
-      // Subtle camera lens luminance saturation & filmlike S-curve contrast in linear HDR space
-      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(vec3(luma), col, uSaturation);
-      col = max(vec3(0.0), (col - 0.18) * uContrast + 0.18);
-
-      // Gentle photographic peripheral falloff
-      vec2 d = vUv - 0.5;
-      float vig = 1.0 - dot(d, d) * uVignette * 2.0;
-      col *= clamp(vig, 0.72, 1.0);
-
-      gl_FragColor = vec4(col, texel.a);
-    }
-  `,
-};
 
 const BLOOM_STRENGTH_BY_MODE = {
   day: 0.16,
@@ -54,10 +13,10 @@ const BLOOM_STRENGTH_BY_MODE = {
 
 /**
  * Photographic post-processing pipeline:
- * - MSAA 4x HDR EffectComposer render target (desktop WebGL2)
- * - Real-time GTAO corner/step/facade ambient occlusion (skipping skyDome & transparent glass)
- * - Selective HDR UnrealBloom (only above luminance threshold 1.08)
- * - Subtle optical photographic finish + ACES Filmic OutputPass
+ * - MSAA 2x HDR EffectComposer render target (desktop WebGL2)
+ * - Half-resolution GTAO corner/step/facade ambient occlusion (skipping skyDome & transparent glass/cutouts)
+ * - Half-resolution selective HDR UnrealBloom (only above luminance threshold 1.08)
+ * - Merged optical photographic finish + ACES Filmic OutputPass in a single pass
  */
 export function createPostProcessing({ renderer, scene, camera, isMobile = false } = {}) {
   const size = renderer.getSize(new THREE.Vector2());
@@ -66,6 +25,8 @@ export function createPostProcessing({ renderer, scene, camera, isMobile = false
   const cssH = Math.max(1, size.y);
   const bufW = Math.max(1, Math.round(cssW * dpr));
   const bufH = Math.max(1, Math.round(cssH * dpr));
+  const halfW = Math.max(1, Math.round(bufW * 0.5));
+  const halfH = Math.max(1, Math.round(bufH * 0.5));
 
   const isWebGL2 = Boolean(renderer.capabilities?.isWebGL2);
   const canHalfFloat = Boolean(
@@ -74,7 +35,7 @@ export function createPostProcessing({ renderer, scene, camera, isMobile = false
   );
   const targetType = canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
   const maxSamples = renderer.capabilities?.maxSamples || 0;
-  const samples = isWebGL2 && !isMobile ? Math.min(4, maxSamples || 4) : 0;
+  const samples = isWebGL2 && !isMobile ? Math.min(2, maxSamples || 2) : 0;
 
   const renderTarget = new THREE.WebGLRenderTarget(bufW, bufH, {
     type: targetType,
@@ -93,7 +54,7 @@ export function createPostProcessing({ renderer, scene, camera, isMobile = false
   let gtaoPass = null;
   let gtaoDesired = !isMobile;
   if (!isMobile) {
-    gtaoPass = new GTAOPass(scene, camera, bufW, bufH);
+    gtaoPass = new GTAOPass(scene, camera, halfW, halfH);
     gtaoPass.output = GTAOPass.OUTPUT.Default;
     gtaoPass.blendIntensity = 0.46;
     gtaoPass.updateGtaoMaterial({
@@ -101,33 +62,25 @@ export function createPostProcessing({ renderer, scene, camera, isMobile = false
       distanceExponent: 1.75,
       thickness: 1.15,
       scale: 1.15,
-      samples: 12,
+      samples: 8,
       distanceFallOff: 1.0,
     });
     gtaoPass.updatePdMaterial({
       lumaPhi: 10,
       depthPhi: 2,
       normalPhi: 3,
-      radius: 7,
+      radius: 6,
       rings: 2,
-      samples: 12,
+      samples: 8,
     });
 
-    // Exclude skyDome & transparent glass railings from the opaque GBuffer depth/normal pass
-    // so glass railings and sky spheres never cause false dark occlusion halos!
+    // Exclude pre-tagged skyDome, points/lines, transparent glass & alpha-cutout foliage
     gtaoPass.overrideVisibility = function overrideVisibilityFiltered() {
       const cache = this._visibilityCache;
       scene.traverse((object) => {
         cache.set(object, object.visible);
         if (object.isPoints || object.isLine || object.userData?.__skipGtao) {
           object.visible = false;
-          return;
-        }
-        if (object.isMesh && object.material) {
-          const mats = Array.isArray(object.material) ? object.material : [object.material];
-          if (mats.every((m) => m && (m.transparent || m.alphaTest > 0))) {
-            object.visible = false;
-          }
         }
       });
     };
@@ -136,7 +89,7 @@ export function createPostProcessing({ renderer, scene, camera, isMobile = false
   }
 
   const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(bufW, bufH),
+    new THREE.Vector2(halfW, halfH),
     BLOOM_STRENGTH_BY_MODE.sunset,
     0.50,
     1.08
@@ -146,10 +99,29 @@ export function createPostProcessing({ renderer, scene, camera, isMobile = false
   }
   composer.addPass(bloomPass);
 
-  const finishPass = new ShaderPass(PHOTOGRAPHIC_FINISH_SHADER);
-  composer.addPass(finishPass);
-
+  // Merge subtle optical contrast/saturation/vignette directly into OutputPass
   const outputPass = new OutputPass();
+  outputPass.uniforms.uContrast = { value: 1.038 };
+  outputPass.uniforms.uSaturation = { value: 1.045 };
+  outputPass.uniforms.uVignette = { value: 0.12 };
+  outputPass.material.fragmentShader = outputPass.material.fragmentShader
+    .replace(
+      'uniform sampler2D tDiffuse;',
+      `uniform sampler2D tDiffuse;
+uniform float uContrast;
+uniform float uSaturation;
+uniform float uVignette;`
+    )
+    .replace(
+      'gl_FragColor = texture2D( tDiffuse, vUv );',
+      `gl_FragColor = texture2D( tDiffuse, vUv );
+float finLuma = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+gl_FragColor.rgb = mix( vec3( finLuma ), gl_FragColor.rgb, uSaturation );
+gl_FragColor.rgb = max( vec3( 0.0 ), ( gl_FragColor.rgb - 0.18 ) * uContrast + 0.18 );
+vec2 finD = vUv - 0.5;
+gl_FragColor.rgb *= clamp( 1.0 - dot( finD, finD ) * uVignette * 2.0, 0.72, 1.0 );`
+    );
+  outputPass.material.needsUpdate = true;
   composer.addPass(outputPass);
 
   let enabled = true;
@@ -167,6 +139,10 @@ export function createPostProcessing({ renderer, scene, camera, isMobile = false
     const h = Math.max(1, height);
     composer._pixelRatio = nextDpr;
     composer.setSize(w, h);
+    const nextHalfW = Math.max(1, Math.round(w * nextDpr * 0.5));
+    const nextHalfH = Math.max(1, Math.round(h * nextDpr * 0.5));
+    gtaoPass?.setSize(nextHalfW, nextHalfH);
+    bloomPass.setSize(nextHalfW, nextHalfH);
   }
 
   function setGtaoEnabled(flag) {
@@ -191,7 +167,6 @@ export function createPostProcessing({ renderer, scene, camera, isMobile = false
   function dispose() {
     gtaoPass?.dispose?.();
     bloomPass?.dispose?.();
-    finishPass?.dispose?.();
     outputPass?.dispose?.();
     composer.dispose();
     renderTarget.dispose();

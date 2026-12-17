@@ -32,16 +32,16 @@ const PRELOAD_ORDER = [
 ];
 
 const EXPECTED_GLB_BYTES = {
-  'iparragirre-plaza': 3896140,
+  'iparragirre-plaza': 1925420,
   'pagoeta-plaza': 4196840,
   'gernikako-arbola-plaza': 2917904,
-  'santa-barbara': 9249400,
+  'santa-barbara': 1422012,
 };
 
 const SCENE_CONFIGS = {
   'iparragirre-plaza': {
     metaUrl: './models/plaza_metadata.json',
-    glbUrl: './models/plaza.glb',
+    glbUrl: './models/plaza.glb?v=2',
     label: 'Iparragirre Plaza',
     fallbackSpawn: { position: [-3.2, 1.7, 9.5], lookAt: [1.5, 4.2, -4.5] },
   },
@@ -53,7 +53,7 @@ const SCENE_CONFIGS = {
   },
   'santa-barbara': {
     metaUrl: './models/santa_barbara_metadata.json?v=8',
-    glbUrl: './models/santa_barbara.glb?v=8',
+    glbUrl: './models/santa_barbara.glb?v=9',
     label: 'Santa Bárbara',
     fallbackSpawn: { position: [0.5, 0.0, 9.5], lookAt: [0.0, 3.2, -5.0] },
   },
@@ -1339,113 +1339,89 @@ async function bootstrap() {
   }
 
   // ============================================================================
-  // 7. Upfront Boot Preloader: All 4 Plazas (GLB + BVH + Shaders + Subsystems)
+  // 7. Pipelined Parallel Boot Preloader: Downloads -> Draco Workers -> BVH
   // ============================================================================
   async function preloadAllLocations() {
     try {
-      // Phase 1 (0% -> 8%): Core 3D engine + all 4 scene metadata JSONs in parallel
-      preloader.setProgress(2, '3D motorra eta datuak abiarazten…');
-      await Promise.all([
-        ensureCoreEngine(),
-        ...PRELOAD_ORDER.map((id) =>
-          fetchSceneMetadata(id).catch((err) => {
-            console.warn(`[PlazaWalkthrough] Metadata preload warning (${id}):`, err);
-            return null;
-          })
-        ),
-      ]);
-      preloader.setProgress(8, 'Lau plazen 3D ereduak deskargatzen…');
+      preloader.setProgress(2, '3D motorra eta lau plazak deskargatzen…');
 
-      // Phase 2 (8% -> 62%): Stream-download all 4 GLB ArrayBuffers in parallel
       const totalExpectedBytes = PRELOAD_ORDER.reduce(
-        (sum, id) => sum + (EXPECTED_GLB_BYTES[id] || 4000000),
+        (sum, id) => sum + (EXPECTED_GLB_BYTES[id] || 2500000),
         0
       );
       const sceneFrac = Object.fromEntries(PRELOAD_ORDER.map((id) => [id, 0]));
-      const glbBuffers = new Map();
+      let maxReportedPct = 2;
 
-      const updatePhase2 = () => {
+      const updatePipelineProgress = (statusText) => {
         let weighted = 0;
         for (const id of PRELOAD_ORDER) {
-          const w = (EXPECTED_GLB_BYTES[id] || 4000000) / totalExpectedBytes;
+          const w = (EXPECTED_GLB_BYTES[id] || 2500000) / totalExpectedBytes;
           weighted += sceneFrac[id] * w;
         }
-        preloader.setProgress(8 + weighted * 54, 'Lau plazen 3D ereduak deskargatzen…');
+        const pct = Math.max(maxReportedPct, Math.min(88, 2 + weighted * 86));
+        maxReportedPct = pct;
+        preloader.setProgress(pct, statusText);
       };
+
+      // Start core engine + metadata + all 4 GLB downloads simultaneously at t=0
+      const corePromise = ensureCoreEngine();
+      let bvhQueue = Promise.resolve();
 
       await Promise.all(
         PRELOAD_ORDER.map(async (sceneId) => {
           const cfg = SCENE_CONFIGS[sceneId];
-          const expected = EXPECTED_GLB_BYTES[sceneId] || 4000000;
+          const expected = EXPECTED_GLB_BYTES[sceneId] || 2500000;
           preloader.setPlazaState(sceneId, 'downloading', 0);
+
+          const metaPromise = fetchSceneMetadata(sceneId).catch((err) => {
+            console.warn(`[PlazaWalkthrough] Metadata preload warning (${sceneId}):`, err);
+            return null;
+          });
+
           try {
             const buffer = await fetchGlbBufferWithProgress(
               cfg.glbUrl,
               expected,
               (received, total, isDone) => {
                 const frac = isDone ? 1 : Math.min(0.99, received / Math.max(total, 1));
-                if (frac > sceneFrac[sceneId]) {
-                  sceneFrac[sceneId] = frac;
+                const dlWeighted = frac * 0.60;
+                if (dlWeighted > sceneFrac[sceneId]) {
+                  sceneFrac[sceneId] = dlWeighted;
                 }
-                preloader.setPlazaState(
-                  sceneId,
-                  'downloading',
-                  Math.round(sceneFrac[sceneId] * 100)
-                );
-                updatePhase2();
+                preloader.setPlazaState(sceneId, 'downloading', Math.round(frac * 100));
+                updatePipelineProgress();
               }
             );
-            glbBuffers.set(sceneId, buffer);
-            sceneFrac[sceneId] = 1;
+            sceneFrac[sceneId] = Math.max(sceneFrac[sceneId], 0.60);
             preloader.setPlazaState(sceneId, 'downloading', 100);
-            updatePhase2();
+            updatePipelineProgress();
+
+            const [, meta] = await Promise.all([corePromise, metaPromise]);
+            if (!plazaScene || !controller) return;
+
+            // Decode GLB immediately across parallel Draco workers while slower GLBs stream
+            preloader.setPlazaState(sceneId, 'building', 'DEKODETZEN…');
+            updatePipelineProgress(`${cfg.label} geometria prestatzen…`);
+            const { root } = await plazaScene.preloadPlaza(cfg.glbUrl, meta, sceneId, buffer);
+            sceneFrac[sceneId] = Math.max(sceneFrac[sceneId], 0.82);
+
+            await (bvhQueue = bvhQueue.then(async () => {
+              preloader.setPlazaState(sceneId, 'building', 'TALKAK (BVH)…');
+              updatePipelineProgress(`${cfg.label} talkak eraikitzen…`);
+              controller.prebuildCollider(sceneId, root, meta);
+              sceneFrac[sceneId] = 1.0;
+              preloader.setPlazaState(sceneId, 'ready');
+              updatePipelineProgress(`${cfg.label} prest`);
+              await new Promise((r) => requestAnimationFrame(r));
+            }));
           } catch (err) {
-            console.warn(`[PlazaWalkthrough] GLB preload warning (${sceneId}):`, err);
-            sceneFrac[sceneId] = 1;
+            console.warn(`[PlazaWalkthrough] Scene preload warning (${sceneId}):`, err);
+            sceneFrac[sceneId] = 1.0;
             preloader.setPlazaState(sceneId, 'error', 'ONDOREN');
-            updatePhase2();
+            updatePipelineProgress();
           }
         })
       );
-
-      // Phase 3 (62% -> 88%): Sequentially parse GLB + prebuild BVH collider per plaza
-      const sceneCount = PRELOAD_ORDER.length;
-      for (let i = 0; i < sceneCount; i++) {
-        const sceneId = PRELOAD_ORDER[i];
-        const cfg = SCENE_CONFIGS[sceneId];
-        const buffer = glbBuffers.get(sceneId) || null;
-        glbBuffers.delete(sceneId);
-
-        const basePct = 62 + (i / sceneCount) * 26;
-        const endPct = 62 + ((i + 1) / sceneCount) * 26;
-
-        if (!buffer) {
-          preloader.setProgress(endPct, `${cfg.label} eskaerapean kargatuko da…`);
-          continue;
-        }
-
-        try {
-          const meta =
-            metadataCache.get(sceneId) ||
-            (await fetchSceneMetadata(sceneId).catch(() => null));
-          preloader.setPlazaState(sceneId, 'building', 'DEKODETZEN…');
-          preloader.setProgress(basePct + 1.5, `${cfg.label} geometria prestatzen…`);
-
-          const { root } = await plazaScene.preloadPlaza(cfg.glbUrl, meta, sceneId, buffer);
-          await new Promise((r) => requestAnimationFrame(r));
-
-          preloader.setPlazaState(sceneId, 'building', 'TALKAK (BVH)…');
-          preloader.setProgress((basePct + endPct) * 0.5 + 1.5, `${cfg.label} talkak eraikitzen…`);
-          controller.prebuildCollider(sceneId, root, meta);
-
-          preloader.setPlazaState(sceneId, 'ready');
-          preloader.setProgress(endPct, `${cfg.label} prest`);
-          await new Promise((r) => requestAnimationFrame(r));
-        } catch (err) {
-          console.warn(`[PlazaWalkthrough] Scene preload parse/BVH warning (${sceneId}):`, err);
-          preloader.setPlazaState(sceneId, 'error', 'ONDOREN');
-        }
-      }
 
       // Phase 4 (88% -> 100%): Pre-warm shaders/IBL, attach Iparragirre + deferred subsystems
       preloader.setProgress(88, 'Soinu espaziala eta shaderrak prestatzen…');

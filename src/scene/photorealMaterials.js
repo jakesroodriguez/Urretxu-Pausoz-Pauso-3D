@@ -8,8 +8,13 @@ import * as THREE from 'three';
 // ============================================================================
 
 function seededHash2D(ix, iy, seed) {
-  const n = Math.sin(ix * 127.1 + iy * 311.7 + seed * 74.7) * 43758.5453123;
-  return n - Math.floor(n);
+  let h =
+    (Math.imul(ix | 0, 374761393) +
+      Math.imul(iy | 0, 668265263) +
+      Math.imul((seed * 1000) | 0, 1442695041)) |
+    0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 function tileableValueNoise(x, y, period, seed) {
@@ -61,9 +66,9 @@ function clampByte(v) {
 /** Generate detail albedo (bright ~220-255 so mat.color tint stays authentic), Sobel normalMap, and roughnessMap. */
 function buildArchetypeTextures(archetype, size, maxAniso, repeatXY = [4, 4]) {
   const heightField = new Float32Array(size * size);
-  const albedoBytes = new Uint8ClampedArray(size * size * 4);
-  const roughBytes = new Uint8ClampedArray(size * size * 4);
-  const normalBytes = new Uint8ClampedArray(size * size * 4);
+  const albedoBytes = new Uint8Array(size * size * 4);
+  const roughBytes = new Uint8Array(size * size * 4);
+  const normalBytes = new Uint8Array(size * size * 4);
 
   let normalStrength = 2.2;
 
@@ -257,18 +262,14 @@ function buildArchetypeTextures(archetype, size, maxAniso, repeatXY = [4, 4]) {
   }
 
   const makeTex = (bytes, isColor) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    const imgData = ctx.createImageData(size, size);
-    imgData.data.set(bytes);
-    ctx.putImageData(imgData, 0, 0);
-    const tex = new THREE.CanvasTexture(canvas);
+    const tex = new THREE.DataTexture(bytes, size, size, THREE.RGBAFormat);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(repeatXY[0], repeatXY[1]);
     tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
     tex.anisotropy = maxAniso;
     tex.needsUpdate = true;
     return tex;
@@ -336,7 +337,7 @@ function injectWorldTriplanarShader(mat, archetype, sharedUniforms) {
   const hasMap = Boolean(mat.map);
   const strengthAlbedo = hasMap ? 0.085 : 0.14;
   const strengthRough = hasMap ? 0.07 : 0.12;
-  const cacheKey = `pr_v1_${archetype}_${hasMap ? 'm' : 'f'}`;
+  const cacheKey = `pr_v1_${hasMap ? 'm' : 'f'}`;
 
   mat.customProgramCacheKey = () => cacheKey;
 
@@ -433,7 +434,7 @@ float prNoise3(vec3 x) {
  */
 export function createPhotorealMaterialEngine(renderer, { isMobile = false } = {}) {
   const maxAniso = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() || 4);
-  const texSize = isMobile ? 256 : 512;
+  const texSize = isMobile ? 128 : 256;
   const cache = new Map();
   const ownedTextures = new Set();
   const sharedUniforms = { uUpperDeckY: { value: -999.0 } };

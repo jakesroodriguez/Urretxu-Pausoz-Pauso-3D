@@ -13,6 +13,8 @@ export function getSharedDracoLoader() {
   if (!sharedDracoLoader) {
     sharedDracoLoader = new DRACOLoader();
     sharedDracoLoader.setDecoderPath('./draco/');
+    const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
+    sharedDracoLoader.setWorkerLimit(Math.min(4, Math.max(2, cores)));
     sharedDracoLoader.preload();
   }
   return sharedDracoLoader;

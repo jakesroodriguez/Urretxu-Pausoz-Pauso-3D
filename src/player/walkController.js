@@ -1,32 +1,15 @@
 import * as THREE from 'three';
-import { MeshBVH } from 'three-mesh-bvh';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { MeshBVH, CENTER } from 'three-mesh-bvh';
+import { createSharedGLTFLoader } from '../utils/sharedDraco.js';
 import { isMobileDevice } from '../utils/device.js';
 
-const EXCLUDED_COLLIDER_REGEX = /cloud|nube|sky|cielo|col_06|hojas_caidas|_copa|copas_merged|cesped_iglesia|follaje_|ayto_banderas|estatua_figura|static_col_07_props|ikastola_rotulo|mural_conduccion|silleria_almohadillada|ladera_este_arbustos|plomos_vidrieras|valla_galvanizada_malla|barandillas_totem|bicicleta_|prop_|alcorques_|farolas_|troncos_merged|montes_horizonte|ladera_extendida|hierba_campa|tirolina_cable_acero|tirolina_banda_arena|parque_torre_redes/i;
+const EXCLUDED_COLLIDER_REGEX = /cloud|nube|sky|cielo|col_06|hojas_caidas|_copa|copas_merged|cesped_iglesia|follaje_|ayto_banderas|estatua_figura|static_col_07_props|ikastola_rotulo|mural_conduccion|silleria_almohadillada|ladera_este_arbustos|plomos_vidrieras|valla_galvanizada_malla|barandillas_totem|bicicleta_|prop_|alcorques_|farolas_|troncos_merged|montes_horizonte|ladera_extendida|hierba_campa|tirolina_cable_acero|tirolina_banda_arena|parque_torre_redes|m07_arbol_navidad|m07_luces_navidad|m06_topiarios|m06_mastil_ikurrina/i;
 const MAX_COLLIDER_MIN_Y = 5.8;
 
-let _avatarDracoLoader = null;
-let _avatarDracoActiveLoads = 0;
-
-function acquireAvatarDracoLoader() {
-  if (!_avatarDracoLoader) {
-    _avatarDracoLoader = new DRACOLoader();
-    _avatarDracoLoader.setDecoderPath('./draco/');
-  }
-  _avatarDracoActiveLoads++;
-  return _avatarDracoLoader;
-}
-
-function releaseAvatarDracoLoader() {
-  _avatarDracoActiveLoads = Math.max(0, _avatarDracoActiveLoads - 1);
-  if (_avatarDracoActiveLoads === 0 && _avatarDracoLoader) {
-    _avatarDracoLoader.dispose();
-    _avatarDracoLoader = null;
-  }
-}
+const _triV0 = new THREE.Vector3();
+const _triV1 = new THREE.Vector3();
+const _triV2 = new THREE.Vector3();
+const _colliderWorldBox = new THREE.Box3();
 
 // Physics & Player Dimensions (meters / seconds)
 const CAPSULE_RADIUS = 0.34;
@@ -114,11 +97,10 @@ function isEditableElement(el) {
 }
 
 /**
- * Normalizes a mesh's BufferGeometry into a fresh non-indexed position-only
- * BufferGeometry transformed into world space. Handles indexed, non-indexed,
- * interleaved buffers, and negative-determinant mirrored transforms cleanly.
+ * Extracts valid walkable/collidable world-space triangles from `sourceGeometry`
+ * directly into a compact Float32Array (zero intermediate Vector3/BufferGeometry GC).
  */
-function extractWorldTrianglesGeometry(sourceGeometry, worldMatrix) {
+function extractWorldTriangles(sourceGeometry, worldMatrix) {
   const posAttr = sourceGeometry?.attributes?.position;
   if (!posAttr || posAttr.count < 3) return null;
 
@@ -131,72 +113,131 @@ function extractWorldTrianglesGeometry(sourceGeometry, worldMatrix) {
 
   const flipWinding = worldMatrix.determinant() < 0;
   const positions = new Float32Array(triCount * 9);
-  const v0 = new THREE.Vector3();
-  const v1 = new THREE.Vector3();
-  const v2 = new THREE.Vector3();
-  const e1 = new THREE.Vector3();
-  const e2 = new THREE.Vector3();
-  const cross = new THREE.Vector3();
+  const e = worldMatrix.elements;
+  const canFastScalar =
+    !posAttr.isInterleavedBufferAttribute &&
+    !posAttr.normalized &&
+    posAttr.itemSize === 3 &&
+    posAttr.array instanceof Float32Array &&
+    e[3] === 0 &&
+    e[7] === 0 &&
+    e[11] === 0 &&
+    e[15] === 1;
 
   let writeOffset = 0;
 
-  for (let t = 0; t < triCount; t++) {
-    const base = t * 3;
-    const i0 = indexAttr ? indexAttr.getX(base) : base;
-    const i1 = indexAttr ? indexAttr.getX(base + 1) : base + 1;
-    const i2 = indexAttr ? indexAttr.getX(base + 2) : base + 2;
+  if (canFastScalar) {
+    const arr = posAttr.array;
+    const idxArr = indexAttr ? indexAttr.array : null;
+    const m0 = e[0], m4 = e[4], m8 = e[8], m12 = e[12];
+    const m1 = e[1], m5 = e[5], m9 = e[9], m13 = e[13];
+    const m2 = e[2], m6 = e[6], m10 = e[10], m14 = e[14];
 
-    v0.fromBufferAttribute(posAttr, i0).applyMatrix4(worldMatrix);
-    if (flipWinding) {
-      v1.fromBufferAttribute(posAttr, i2).applyMatrix4(worldMatrix);
-      v2.fromBufferAttribute(posAttr, i1).applyMatrix4(worldMatrix);
-    } else {
-      v1.fromBufferAttribute(posAttr, i1).applyMatrix4(worldMatrix);
-      v2.fromBufferAttribute(posAttr, i2).applyMatrix4(worldMatrix);
+    for (let t = 0; t < triCount; t++) {
+      const base = t * 3;
+      const i0 = (idxArr ? idxArr[base] : base) * 3;
+      const b1 = idxArr ? idxArr[base + 1] : base + 1;
+      const b2 = idxArr ? idxArr[base + 2] : base + 2;
+      const i1 = (flipWinding ? b2 : b1) * 3;
+      const i2 = (flipWinding ? b1 : b2) * 3;
+
+      const ax = arr[i0], ay = arr[i0 + 1], az = arr[i0 + 2];
+      const x0 = m0 * ax + m4 * ay + m8 * az + m12;
+      const y0 = m1 * ax + m5 * ay + m9 * az + m13;
+      const z0 = m2 * ax + m6 * ay + m10 * az + m14;
+
+      const bx = arr[i1], by = arr[i1 + 1], bz = arr[i1 + 2];
+      const x1 = m0 * bx + m4 * by + m8 * bz + m12;
+      const y1 = m1 * bx + m5 * by + m9 * bz + m13;
+      const z1 = m2 * bx + m6 * by + m10 * bz + m14;
+
+      const cx = arr[i2], cy = arr[i2 + 1], cz = arr[i2 + 2];
+      const x2 = m0 * cx + m4 * cy + m8 * cz + m12;
+      const y2 = m1 * cx + m5 * cy + m9 * cz + m13;
+      const z2 = m2 * cx + m6 * cy + m10 * cz + m14;
+
+      if (
+        !Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(z0) ||
+        !Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(z1) ||
+        !Number.isFinite(x2) || !Number.isFinite(y2) || !Number.isFinite(z2)
+      ) {
+        continue;
+      }
+
+      if (y0 > MAX_COLLIDER_MIN_Y && y1 > MAX_COLLIDER_MIN_Y && y2 > MAX_COLLIDER_MIN_Y) {
+        continue;
+      }
+
+      const e1x = x1 - x0, e1y = y1 - y0, e1z = z1 - z0;
+      const e2x = x2 - x0, e2y = y2 - y0, e2z = z2 - z0;
+      const nx = e1y * e2z - e1z * e2y;
+      const ny = e1z * e2x - e1x * e2z;
+      const nz = e1x * e2y - e1y * e2x;
+      if (nx * nx + ny * ny + nz * nz < 1e-10) {
+        continue;
+      }
+
+      positions[writeOffset++] = x0;
+      positions[writeOffset++] = y0;
+      positions[writeOffset++] = z0;
+      positions[writeOffset++] = x1;
+      positions[writeOffset++] = y1;
+      positions[writeOffset++] = z1;
+      positions[writeOffset++] = x2;
+      positions[writeOffset++] = y2;
+      positions[writeOffset++] = z2;
     }
+  } else {
+    for (let t = 0; t < triCount; t++) {
+      const base = t * 3;
+      const i0 = indexAttr ? indexAttr.getX(base) : base;
+      const i1 = indexAttr ? indexAttr.getX(base + 1) : base + 1;
+      const i2 = indexAttr ? indexAttr.getX(base + 2) : base + 2;
 
-    // Guard against NaN / Infinity vertices
-    if (
-      !Number.isFinite(v0.x) || !Number.isFinite(v0.y) || !Number.isFinite(v0.z) ||
-      !Number.isFinite(v1.x) || !Number.isFinite(v1.y) || !Number.isFinite(v1.z) ||
-      !Number.isFinite(v2.x) || !Number.isFinite(v2.y) || !Number.isFinite(v2.z)
-    ) {
-      continue;
+      _triV0.fromBufferAttribute(posAttr, i0).applyMatrix4(worldMatrix);
+      if (flipWinding) {
+        _triV1.fromBufferAttribute(posAttr, i2).applyMatrix4(worldMatrix);
+        _triV2.fromBufferAttribute(posAttr, i1).applyMatrix4(worldMatrix);
+      } else {
+        _triV1.fromBufferAttribute(posAttr, i1).applyMatrix4(worldMatrix);
+        _triV2.fromBufferAttribute(posAttr, i2).applyMatrix4(worldMatrix);
+      }
+
+      if (
+        !Number.isFinite(_triV0.x) || !Number.isFinite(_triV0.y) || !Number.isFinite(_triV0.z) ||
+        !Number.isFinite(_triV1.x) || !Number.isFinite(_triV1.y) || !Number.isFinite(_triV1.z) ||
+        !Number.isFinite(_triV2.x) || !Number.isFinite(_triV2.y) || !Number.isFinite(_triV2.z)
+      ) {
+        continue;
+      }
+
+      if (_triV0.y > MAX_COLLIDER_MIN_Y && _triV1.y > MAX_COLLIDER_MIN_Y && _triV2.y > MAX_COLLIDER_MIN_Y) {
+        continue;
+      }
+
+      const e1x = _triV1.x - _triV0.x, e1y = _triV1.y - _triV0.y, e1z = _triV1.z - _triV0.z;
+      const e2x = _triV2.x - _triV0.x, e2y = _triV2.y - _triV0.y, e2z = _triV2.z - _triV0.z;
+      const nx = e1y * e2z - e1z * e2y;
+      const ny = e1z * e2x - e1x * e2z;
+      const nz = e1x * e2y - e1y * e2x;
+      if (nx * nx + ny * ny + nz * nz < 1e-10) {
+        continue;
+      }
+
+      positions[writeOffset++] = _triV0.x;
+      positions[writeOffset++] = _triV0.y;
+      positions[writeOffset++] = _triV0.z;
+      positions[writeOffset++] = _triV1.x;
+      positions[writeOffset++] = _triV1.y;
+      positions[writeOffset++] = _triV1.z;
+      positions[writeOffset++] = _triV2.x;
+      positions[writeOffset++] = _triV2.y;
+      positions[writeOffset++] = _triV2.z;
     }
-
-    // Skip high architectural triangles (roofs, belltowers, upper cornices > 5.8m)
-    // Well above walkable ground, stairs, and the 4.03m ASPACE terrace
-    if (v0.y > MAX_COLLIDER_MIN_Y && v1.y > MAX_COLLIDER_MIN_Y && v2.y > MAX_COLLIDER_MIN_Y) {
-      continue;
-    }
-
-    // Skip strictly degenerate zero-area triangles
-    e1.subVectors(v1, v0);
-    e2.subVectors(v2, v0);
-    cross.crossVectors(e1, e2);
-    if (cross.lengthSq() < 1e-10) {
-      continue;
-    }
-
-    positions[writeOffset++] = v0.x;
-    positions[writeOffset++] = v0.y;
-    positions[writeOffset++] = v0.z;
-    positions[writeOffset++] = v1.x;
-    positions[writeOffset++] = v1.y;
-    positions[writeOffset++] = v1.z;
-    positions[writeOffset++] = v2.x;
-    positions[writeOffset++] = v2.y;
-    positions[writeOffset++] = v2.z;
   }
 
   if (writeOffset === 0) return null;
-
-  const finalPositions =
-    writeOffset === positions.length ? positions : positions.subarray(0, writeOffset);
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(finalPositions, 3));
-  return geo;
+  return writeOffset === positions.length ? positions : positions.subarray(0, writeOffset);
 }
 
 /**
@@ -417,7 +458,8 @@ export class WalkController {
 
     plazaRoot.updateMatrixWorld(true);
 
-    const geometries = [];
+    const chunks = [];
+    let totalFloats = 0;
     const instanceMatrix = new THREE.Matrix4();
     const combinedMatrix = new THREE.Matrix4();
 
@@ -429,16 +471,29 @@ export class WalkController {
         for (let i = 0; i < obj.count; i++) {
           obj.getMatrixAt(i, instanceMatrix);
           combinedMatrix.multiplyMatrices(obj.matrixWorld, instanceMatrix);
-          const geo = extractWorldTrianglesGeometry(obj.geometry, combinedMatrix);
-          if (geo) geometries.push(geo);
+          const chunk = extractWorldTriangles(obj.geometry, combinedMatrix);
+          if (chunk) {
+            chunks.push(chunk);
+            totalFloats += chunk.length;
+          }
         }
       } else {
-        const geo = extractWorldTrianglesGeometry(obj.geometry, obj.matrixWorld);
-        if (geo) geometries.push(geo);
+        if (!obj.geometry.boundingBox) {
+          obj.geometry.computeBoundingBox();
+        }
+        if (obj.geometry.boundingBox) {
+          _colliderWorldBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+          if (_colliderWorldBox.min.y > MAX_COLLIDER_MIN_Y) return;
+        }
+        const chunk = extractWorldTriangles(obj.geometry, obj.matrixWorld);
+        if (chunk) {
+          chunks.push(chunk);
+          totalFloats += chunk.length;
+        }
       }
     });
 
-    if (geometries.length === 0) {
+    if (totalFloats < 9) {
       return {
         geometry: null,
         bvh: null,
@@ -446,34 +501,22 @@ export class WalkController {
       };
     }
 
-    let merged = null;
-    try {
-      merged = mergeGeometries(geometries, false);
-    } catch (err) {
-      console.warn('[WalkController] mergeGeometries failed, falling back to manual merge:', err);
-      merged = this._manualMergePositionGeometries(geometries);
-    } finally {
-      for (let i = 0; i < geometries.length; i++) {
-        geometries[i].dispose();
-      }
+    const mergedArray = new Float32Array(totalFloats);
+    let offset = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      mergedArray.set(chunks[i], offset);
+      offset += chunks[i].length;
     }
 
-    if (!merged || !merged.attributes.position || merged.attributes.position.count < 3) {
-      if (merged) merged.dispose();
-      return {
-        geometry: null,
-        bvh: null,
-        walkableBounds: parseWalkableBounds(metadata, null),
-      };
-    }
-
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.BufferAttribute(mergedArray, 3));
     merged.computeBoundingBox();
     merged.computeBoundingSphere();
 
     let bvh = null;
     let geometry = merged;
     try {
-      bvh = new MeshBVH(merged, { maxLeafTris: 10 });
+      bvh = new MeshBVH(merged, { strategy: CENTER, maxLeafTris: 16 });
       merged.boundsTree = bvh;
     } catch (err) {
       console.error('[WalkController] Failed to construct MeshBVH:', err);
@@ -522,27 +565,6 @@ export class WalkController {
     this.colliderGeometry = entry.geometry;
     this.colliderBVH = entry.bvh;
     this._walkableBounds = entry.walkableBounds;
-  }
-
-  _manualMergePositionGeometries(geometries) {
-    let totalFloats = 0;
-    for (let i = 0; i < geometries.length; i++) {
-      const attr = geometries[i].attributes.position;
-      if (attr) totalFloats += attr.array.length;
-    }
-    if (totalFloats === 0) return null;
-
-    const mergedArray = new Float32Array(totalFloats);
-    let offset = 0;
-    for (let i = 0; i < geometries.length; i++) {
-      const attr = geometries[i].attributes.position;
-      if (!attr) continue;
-      mergedArray.set(attr.array, offset);
-      offset += attr.array.length;
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(mergedArray, 3));
-    return geo;
   }
 
   _isColliderCached(geo) {
@@ -1952,12 +1974,10 @@ export class WalkController {
   }
 
   _loadCustomAvatar(url) {
-    const loader = new GLTFLoader();
-    loader.setDRACOLoader(acquireAvatarDracoLoader());
+    const loader = createSharedGLTFLoader();
     loader.load(
       url,
       (gltf) => {
-        releaseAvatarDracoLoader();
         if (!this._avatar?.customModelPivot || !gltf?.scene) return;
         const model = gltf.scene;
         let hasSkinnedMesh = false;
@@ -2044,7 +2064,6 @@ export class WalkController {
       },
       undefined,
       (err) => {
-        releaseAvatarDracoLoader();
         console.warn('[WalkController] Could not load custom player avatar GLB, keeping fallback:', err);
       }
     );

@@ -330,7 +330,7 @@ export function createPreloader(mountEl = typeof document !== 'undefined' ? docu
       }
 
       el.addEventListener('transitionend', onTransitionEnd);
-      dismissTimer = setTimeout(finish, 680);
+      dismissTimer = setTimeout(finish, 420);
     });
 
     return dismissPromise;

@@ -43,8 +43,6 @@ const VALID_MODES = new Set(['day', 'sunset', 'night']);
 const DAY_SUN_DIR = new THREE.Vector3(-12.5, 20.5, -29.5).normalize();
 const NIGHT_MOON_DIR = new THREE.Vector3(24.0, 34.0, 22.0).normalize();
 
-const SANDSTONE_MATERIAL_RE =
-  /^(MAT_Ayto_Sillar_|MAT_Piedra_|MAT_Losa_Plaza|MAT_Estatua_Piedra)/i;
 const LANTERN_MATERIAL_RE = /Luz_Farola/i;
 const CLOUD_OR_SKY_RE = /Cloud|Nube|Col_06/i;
 const SUN_OR_SPARKLE_RE = /Sol_Pixel|Destello_Pixel/i;
@@ -140,116 +138,6 @@ const TIME_PRESETS = {
     cloudTint: '#364A73',
   },
 };
-
-// ============================================================================
-// Procedural Mineral Micro-Noise Texture Helpers
-// ============================================================================
-
-function seededNoise2D(ix, iy, seed) {
-  const n = Math.sin(ix * 127.1 + iy * 311.7 + seed * 74.7) * 43758.5453123;
-  return n - Math.floor(n);
-}
-
-function tileableValueNoise(x, y, period, seed) {
-  const gx = x * period;
-  const gy = y * period;
-  const ix = Math.floor(gx);
-  const iy = Math.floor(gy);
-  const fx = gx - ix;
-  const fy = gy - iy;
-
-  const u = fx * fx * (3 - 2 * fx);
-  const v = fy * fy * (3 - 2 * fy);
-
-  const x0 = ((ix % period) + period) % period;
-  const x1 = (x0 + 1) % period;
-  const y0 = ((iy % period) + period) % period;
-  const y1 = (y0 + 1) % period;
-
-  const a = seededNoise2D(x0, y0, seed);
-  const b = seededNoise2D(x1, y0, seed);
-  const c = seededNoise2D(x0, y1, seed);
-  const d = seededNoise2D(x1, y1, seed);
-
-  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
-}
-
-/**
- * Generates a lightweight reusable tileable sandstone/mineral bump + roughness
- * CanvasTexture pair (128x128 on mobile, 256x256 on desktop) so exported
- * Blender sandstone and plaza flagstones keep crisp mineral grain.
- */
-function createMineralTextures(maxAnisotropy, isMobile = false) {
-  const size = isMobile ? 128 : 256;
-
-  const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = size;
-  bumpCanvas.height = size;
-  const bumpCtx = bumpCanvas.getContext('2d');
-  const bumpImg = bumpCtx.createImageData(size, size);
-
-  const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = size;
-  roughCanvas.height = size;
-  const roughCtx = roughCanvas.getContext('2d');
-  const roughImg = roughCtx.createImageData(size, size);
-
-  for (let y = 0; y < size; y++) {
-    const ny = y / size;
-    for (let x = 0; x < size; x++) {
-      const nx = x / size;
-
-      // Multi-octave tileable mineral noise + subtle horizontal stone strata
-      const oct1 = tileableValueNoise(nx, ny, 8, 1.0);
-      const oct2 = tileableValueNoise(nx, ny, 24, 2.0);
-      const oct3 = tileableValueNoise(nx, ny, 64, 3.0);
-      const strata = tileableValueNoise(nx * 0.5, ny * 2.0, 12, 4.0);
-      const speckle = seededNoise2D(x, y, 5.0);
-
-      const h =
-        oct1 * 0.28 +
-        oct2 * 0.30 +
-        oct3 * 0.24 +
-        strata * 0.10 +
-        speckle * 0.08;
-
-      const idx = (y * size + x) * 4;
-      const bumpByte = Math.max(0, Math.min(255, Math.round(h * 255)));
-      bumpImg.data[idx] = bumpByte;
-      bumpImg.data[idx + 1] = bumpByte;
-      bumpImg.data[idx + 2] = bumpByte;
-      bumpImg.data[idx + 3] = 255;
-
-      // Keep roughness high & subtle (0.80 .. 1.0 multiplier) so stone stays matte
-      const roughByte = Math.max(204, Math.min(255, Math.round((0.8 + (1.0 - h) * 0.2) * 255)));
-      roughImg.data[idx] = roughByte;
-      roughImg.data[idx + 1] = roughByte;
-      roughImg.data[idx + 2] = roughByte;
-      roughImg.data[idx + 3] = 255;
-    }
-  }
-
-  bumpCtx.putImageData(bumpImg, 0, 0);
-  roughCtx.putImageData(roughImg, 0, 0);
-
-  const configureTex = (canvasEl) => {
-    const tex = new THREE.CanvasTexture(canvasEl);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(6, 6);
-    tex.colorSpace = THREE.NoColorSpace;
-    tex.anisotropy = isMobile
-      ? Math.min(2, maxAnisotropy || 2)
-      : Math.min(8, maxAnisotropy || 4);
-    tex.needsUpdate = true;
-    return tex;
-  };
-
-  return {
-    bumpMap: configureTex(bumpCanvas),
-    roughnessMap: configureTex(roughCanvas),
-  };
-}
 
 // ============================================================================
 // Utilities
@@ -388,8 +276,8 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   const isMobile = isMobileDevice();
   const getDeviceDpr = () =>
     typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  const staticDprCap = Math.min(getDeviceDpr(), isMobile ? 1.5 : 2.0);
-  const dprFloor = isMobile ? 1.0 : 1.25;
+  const staticDprCap = Math.min(getDeviceDpr(), isMobile ? 1.35 : 1.75);
+  const dprFloor = isMobile ? 0.85 : 1.0;
 
   const getSize = () => ({
     width: Math.max(1, targetCanvas.clientWidth || window.innerWidth),
@@ -508,7 +396,7 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   let plazaRoot = null;
   let hasVoxelSunInModel = false;
   let visualTransitionRemaining = 0;
-  const SHADOW_UPDATE_INTERVAL = 0.05; // ~20 Hz (50ms) during active gameplay
+  const SHADOW_UPDATE_INTERVAL = isMobile ? 0.50 : 0.25;
   let shadowUpdateAccum = 0;
 
   const sceneCache = new Map();
@@ -519,8 +407,6 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   const voxelSparkleObjects = [];
   const lanternMaterials = new Set();
   const lanternLights = []; // { light, phase }
-
-  let mineralTextures = null;
 
   // Target visual state for smooth time-of-day transitions
   const targetState = {
@@ -858,8 +744,6 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
           if (
             val &&
             val.isTexture &&
-            val !== mineralTextures?.bumpMap &&
-            val !== mineralTextures?.roughnessMap &&
             !photorealMaterials.ownsTexture(val)
           ) {
             val.dispose();
@@ -960,7 +844,6 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
       }
 
       let hasLanternMaterial = false;
-      const hasUvAttribute = Boolean(node.geometry?.attributes?.uv);
 
       for (const mat of materials) {
         if (!mat) continue;
@@ -1026,26 +909,11 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
           mat.transmission = 0;
           mat.needsUpdate = true;
         }
+      }
 
-        // Subtle procedural mineral micro-grain only when geometry actually carries UVs
-        // (avoids wasted screen-space derivative bump lookups on UV-less ashlar stone)
-        if (
-          hasUvAttribute &&
-          SANDSTONE_MATERIAL_RE.test(matName) &&
-          (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) &&
-          !mat.normalMap &&
-          !mat.bumpMap
-        ) {
-          if (!mineralTextures) {
-            mineralTextures = createMineralTextures(maxAniso, isMobile);
-          }
-          mat.bumpMap = mineralTextures.bumpMap;
-          mat.bumpScale = 0.015;
-          if (!mat.roughnessMap) {
-            mat.roughnessMap = mineralTextures.roughnessMap;
-          }
-          mat.needsUpdate = true;
-        }
+      // Pre-tag transparent glass & alpha-cutout foliage once so half-res GTAO skips them in O(1)
+      if (materials.length > 0 && materials.every((m) => m && (m.transparent || m.alphaTest > 0))) {
+        node.userData.__skipGtao = true;
       }
 
       if (hasLanternMaterial) {
@@ -1311,16 +1179,16 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     const maxAllowedDpr = Math.min(getDeviceDpr(), staticDprCap);
     const minAllowedDpr = Math.min(dprFloor, maxAllowedDpr);
 
-    if (avgFps < 38) {
+    if (avgFps < 44) {
       lowFpsDuration += safeDt;
       highFpsDuration = 0;
-      if (avgFps < 34 && lowFpsDuration > 2.0 && !isMobile && postProcessing.isGtaoEnabled()) {
+      if (avgFps < 36 && lowFpsDuration > 1.6 && !isMobile && postProcessing.isGtaoEnabled()) {
         postProcessing.setGtaoEnabled(false);
         dprCooldown = 3.0;
         lowFpsDuration = 0;
         return;
       }
-      if (lowFpsDuration > 1.5 && currentDpr > minAllowedDpr + 1e-4) {
+      if (lowFpsDuration > 1.2 && currentDpr > minAllowedDpr + 1e-4) {
         currentDpr = Math.max(
           minAllowedDpr,
           Math.round((currentDpr - 0.25) * 100) / 100
@@ -1454,12 +1322,6 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     }
     sceneCache.clear();
     preloadInflight.clear();
-
-    if (mineralTextures) {
-      mineralTextures.bumpMap.dispose();
-      mineralTextures.roughnessMap.dispose();
-      mineralTextures = null;
-    }
 
     scene.environment = null;
     photorealMaterials.dispose();
