@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { getSharedDracoLoader } from '../utils/sharedDraco.js';
 import { isMobileDevice } from '../utils/device.js';
 import { createHyperSky } from './hyperSky.js';
 import { createPhotorealMaterialEngine } from './photorealMaterials.js';
@@ -507,11 +507,12 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   let elapsedTime = 0;
   let plazaRoot = null;
   let hasVoxelSunInModel = false;
-  let dracoLoader = null;
   let visualTransitionRemaining = 0;
   const SHADOW_UPDATE_INTERVAL = 0.05; // ~20 Hz (50ms) during active gameplay
   let shadowUpdateAccum = 0;
 
+  const sceneCache = new Map();
+  const preloadInflight = new Map();
   const cloudEntries = []; // { obj, basePos, speed, bobAmp, bobFreq, phase }
   const cloudMaterials = new Set();
   const voxelSunObjects = [];
@@ -844,110 +845,69 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     return currentDpr;
   }
 
-  // --- Public API: loadPlaza ---
-  async function loadPlaza(glbUrl, metadata = null, sceneId = metadata?.sceneId) {
-    if (!glbUrl) {
-      throw new Error('[plazaScene] loadPlaza requires a valid glbUrl.');
-    }
-
-    // Clear and dispose any previously loaded plaza model cleanly (zero GPU leak on scene switch)
-    if (plazaRoot) {
-      plazaRoot.traverse((node) => {
-        if (!node.isMesh) return;
-        if (node.geometry) node.geometry.dispose();
-        const mats = Array.isArray(node.material) ? node.material : [node.material];
-        for (const mat of mats) {
-          if (!mat) continue;
-          for (const key of Object.keys(mat)) {
-            const val = mat[key];
-            if (
-              val &&
-              val.isTexture &&
-              val !== mineralTextures?.bumpMap &&
-              val !== mineralTextures?.roughnessMap &&
-              !photorealMaterials.ownsTexture(val)
-            ) {
-              val.dispose();
-            }
+  function disposeRootResources(targetRoot) {
+    if (!targetRoot) return;
+    targetRoot.traverse((node) => {
+      if (!node.isMesh) return;
+      if (node.geometry) node.geometry.dispose();
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      for (const mat of mats) {
+        if (!mat) continue;
+        for (const key of Object.keys(mat)) {
+          const val = mat[key];
+          if (
+            val &&
+            val.isTexture &&
+            val !== mineralTextures?.bumpMap &&
+            val !== mineralTextures?.roughnessMap &&
+            !photorealMaterials.ownsTexture(val)
+          ) {
+            val.dispose();
           }
-          mat.dispose();
         }
-      });
-      scene.remove(plazaRoot);
-      plazaRoot = null;
-    }
-    clearLanternLights();
-    cloudEntries.length = 0;
-    cloudMaterials.clear();
-    voxelSunObjects.length = 0;
-    voxelSparkleObjects.length = 0;
-    lanternMaterials.clear();
-    hasVoxelSunInModel = false;
-
-    if (!dracoLoader) {
-      dracoLoader = new DRACOLoader();
-      dracoLoader.setDecoderPath('./draco/');
-      dracoLoader.preload();
-    }
-
-    const loader = new GLTFLoader();
-    loader.setDRACOLoader(dracoLoader);
-    let lastReportedPct = -1;
-
-    const reportProgress = (pct) => {
-      if (typeof onProgress !== 'function') return;
-      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
-      if (clamped !== lastReportedPct) {
-        lastReportedPct = clamped;
-        onProgress(clamped);
+        mat.dispose();
       }
-    };
-
-    const gltf = await new Promise((resolve, reject) => {
-      let fallbackPct = 5;
-      loader.load(
-        glbUrl,
-        (loaded) => {
-          reportProgress(100);
-          resolve(loaded);
-        },
-        (xhr) => {
-          if (xhr && xhr.lengthComputable && xhr.total > 0) {
-            reportProgress((xhr.loaded / xhr.total) * 98);
-          } else {
-            fallbackPct = Math.min(94, fallbackPct + 4);
-            reportProgress(fallbackPct);
-          }
-        },
-        (err) => reject(err)
-      );
     });
+  }
 
-    plazaRoot = gltf.scene || gltf.scenes?.[0];
-    if (!plazaRoot) {
+  function isRootCached(targetRoot) {
+    if (!targetRoot) return false;
+    for (const entry of sceneCache.values()) {
+      if (entry.root === targetRoot) return true;
+    }
+    return false;
+  }
+
+  function prepareLoadedPlaza(gltf, metadata = null, sceneId = metadata?.sceneId) {
+    const root = gltf.scene || gltf.scenes?.[0];
+    if (!root) {
       throw new Error('[plazaScene] Loaded GLB contains no scene.');
     }
 
-    plazaRoot.name = plazaRoot.name || 'Plaza_Iparragirre_Root';
-    scene.add(plazaRoot);
-    plazaRoot.updateMatrixWorld(true);
+    root.name = root.name || 'Plaza_Iparragirre_Root';
+    root.updateMatrixWorld(true);
 
     const detectedLanternPositions = [];
     const cloudObjectsSet = new Set();
+    const entryVoxelSunObjects = [];
+    const entryVoxelSparkleObjects = [];
+    const entryLanternMaterials = new Set();
     const tmpBox = new THREE.Box3();
     const tmpCenter = new THREE.Vector3();
     const tmpScale = new THREE.Vector3();
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    plazaRoot.traverse((node) => {
+    root.traverse((node) => {
       if (!node.isMesh) return;
 
       node.frustumCulled = true;
 
-      const chainNames = getAncestorChainNames(node, plazaRoot);
+      const chainNames = getAncestorChainNames(node, root);
       const isSkyOrCloud = chainNames.some((n) => CLOUD_OR_SKY_RE.test(n));
       const isVoxelSun = chainNames.some((n) => /Sol_Pixel/i.test(n));
       const isVoxelSparkle = chainNames.some((n) => /Destello_Pixel/i.test(n));
-      const isSunOrSparkle = isVoxelSun || isVoxelSparkle || chainNames.some((n) => SUN_OR_SPARKLE_RE.test(n));
+      const isSunOrSparkle =
+        isVoxelSun || isVoxelSparkle || chainNames.some((n) => SUN_OR_SPARKLE_RE.test(n));
 
       const materials = Array.isArray(node.material) ? node.material : [node.material];
 
@@ -959,17 +919,17 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
         node.receiveShadow = false;
 
         if (isVoxelSun) {
-          hasVoxelSunInModel = true;
-          voxelSunObjects.push(node);
+          entryVoxelSunObjects.push(node);
         } else if (isVoxelSparkle) {
-          voxelSparkleObjects.push(node);
+          entryVoxelSparkleObjects.push(node);
         }
         return;
       }
 
       // Only disable foliage shadows on low-power mobile; desktop casts crisp real tree shadows!
       const isFoliageNoShadow = isMobile && chainNames.some((n) => FOLIAGE_NO_SHADOW_RE.test(n));
-      const isNoShadowNode = isFoliageNoShadow || chainNames.some((n) => NO_SHADOW_CASTER_RE.test(n));
+      const isNoShadowNode =
+        isFoliageNoShadow || chainNames.some((n) => NO_SHADOW_CASTER_RE.test(n));
       const hasOnlyNoShadowMaterials =
         materials.length > 0 &&
         materials.every((mat) => mat && NO_SHADOW_MATERIAL_RE.test(mat.name || ''));
@@ -1017,12 +977,11 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
           if ('emissiveIntensity' in mat) {
             mat.emissiveIntensity = currentLanternEmissive;
           }
-          lanternMaterials.add(mat);
+          entryLanternMaterials.add(mat);
           mat.needsUpdate = true;
         }
 
         // Boost anisotropic filtering on embedded PBR maps (paving stones, bark, leaves)
-        const maxAniso = renderer.capabilities.getMaxAnisotropy();
         if (mat.map) {
           mat.map.anisotropy = Math.min(8, maxAniso);
           mat.map.needsUpdate = true;
@@ -1078,10 +1037,7 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
           !mat.bumpMap
         ) {
           if (!mineralTextures) {
-            mineralTextures = createMineralTextures(
-              renderer.capabilities.getMaxAnisotropy(),
-              isMobile
-            );
+            mineralTextures = createMineralTextures(maxAniso, isMobile);
           }
           mat.bumpMap = mineralTextures.bumpMap;
           mat.bumpScale = 0.015;
@@ -1101,43 +1057,27 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
       }
     });
 
-    // Hand-crafted 360-degree celestial scatter layout for Plaza Iparragirre.
-    // Distributes the 16 voxel clouds across all quadrants (Zenith/Overhead, North, South, East, West)
-    // so the sky is balanced across 360° with an organic, moderate density.
     const CLOUD_TARGET_POSITIONS = {
-      // 1. Zenith / Overhead (Directamente arriba sobre la plaza y el monumento)
       Cloud_Nube_Cumulus_Alta_Central: { x: 0, y: 26.5, z: -2 },
       Cloud_Nube_Cirro_1: { x: -8, y: 29.5, z: 8 },
       Cloud_Nube_Puff_Este_1: { x: 9, y: 25.5, z: -5 },
-
-      // 2. North / Iglesia San Martin & horizonte norte (Un lado)
       Cloud_Nube_Cumulus_Norte_1: { x: -6, y: 24.0, z: -36 },
       Cloud_Nube_Estrato_Norte_Baja: { x: 15, y: 22.5, z: -44 },
       Cloud_Nube_Cirro_2: { x: -18, y: 30.0, z: -42 },
-
-      // 3. South / Entrada de la plaza & cielo sur (El otro lado)
       Cloud_Nube_Estrato_SurEste: { x: 3, y: 23.5, z: 32 },
       Cloud_Nube_Puff_Este_2: { x: -16, y: 25.0, z: 38 },
       Cloud_Nube_Cirro_4: { x: 18, y: 29.0, z: 40 },
-
-      // 4. East / Ayuntamiento & soportales (A la derecha)
       Cloud_Nube_Cumulus_NorEste: { x: 35, y: 24.5, z: -12 },
       Cloud_Nube_Estrato_Este_Larga: { x: 40, y: 23.0, z: 7 },
       Cloud_Nube_Puff_Norte_2: { x: 46, y: 26.5, z: 22 },
-
-      // 5. West / Monumento Iparragirre & arboleda (A la izquierda)
       Cloud_Nube_Estrato_Alta_Izq: { x: -35, y: 24.5, z: 4 },
       Cloud_Nube_Puff_Oeste_1: { x: -38, y: 24.0, z: -20 },
       Cloud_Nube_Puff_Torre_Izq: { x: -30, y: 23.5, z: 26 },
-
-      // 6. High Sky / Far Horizon
       Cloud_Nube_Cirro_3: { x: 26, y: 31.0, z: -34 },
     };
 
-    // Register drifting clouds with 360-degree scattered positions, individual speeds & harmonic bobbing
     const cloudObjects = Array.from(cloudObjectsSet);
     cloudObjects.forEach((obj, idx) => {
-      const seed = (idx + 1) * 1.6180339;
       tmpBox.setFromObject(obj);
       const origCenter = new THREE.Vector3();
       if (!tmpBox.isEmpty()) {
@@ -1146,7 +1086,6 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
         origCenter.copy(obj.position);
       }
 
-      // Check for predefined target position or fallback to procedural 360 circle
       const namedTarget = CLOUD_TARGET_POSITIONS[obj.name];
       let targetX, targetY, targetZ;
       if (namedTarget) {
@@ -1161,27 +1100,9 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
         targetY = 23 + (idx % 5) * 1.6;
       }
 
-      // Reposition cloud root so its world-space center matches the target coordinates
       obj.position.x = targetX - origCenter.x;
       obj.position.y = targetY - origCenter.y;
       obj.position.z = targetZ - origCenter.z;
-
-      cloudEntries.push({
-        obj,
-        origCenterX: origCenter.x,
-        origCenterY: origCenter.y,
-        origCenterZ: origCenter.z,
-        targetX,
-        targetY,
-        targetZ,
-        currentWorldX: targetX,
-        speed: 0.18 + (seed % 0.12), // 0.18 - 0.30 m/s gentle drift
-        bobAmp: 0.08 + (seed % 0.06), // gentle breathing bob
-        bobFreq: 0.20 + (seed % 0.12),
-        swayAmp: 0.6 + (seed % 0.6), // gentle lateral sway
-        swayFreq: 0.14 + (seed % 0.08),
-        phase: idx * 1.618,
-      });
     });
 
     // Resolve street lamp positions from metadata first, falling back to mesh scan
@@ -1196,16 +1117,167 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
       resolvedLanternPositions = detectedLanternPositions;
     }
 
-    const lanternPositions = spawnLanternLights(resolvedLanternPositions);
+    const lanternPositions = deduplicatePositions(resolvedLanternPositions, 1.4);
 
-    lightingSceneId = Object.hasOwn(GOLDEN_HOUR_PRESETS, sceneId) ? sceneId : DEFAULT_SCENE_ID;
-    photorealMaterials.enhanceRoot(plazaRoot, lightingSceneId);
+    const resolvedLightingId = Object.hasOwn(GOLDEN_HOUR_PRESETS, sceneId)
+      ? sceneId
+      : DEFAULT_SCENE_ID;
+    photorealMaterials.enhanceRoot(root, resolvedLightingId);
+    if (plazaRoot) {
+      photorealMaterials.setActiveScene(lightingSceneId);
+    }
+
+    return {
+      root,
+      cloudObjects,
+      lanternPositions,
+      voxelSunObjects: entryVoxelSunObjects,
+      voxelSparkleObjects: entryVoxelSparkleObjects,
+      lanternMaterials: entryLanternMaterials,
+    };
+  }
+
+  // --- Public API: preloadPlaza / isScenePreloaded / loadPlaza ---
+  async function preloadPlaza(
+    glbUrl,
+    metadata = null,
+    sceneId = metadata?.sceneId,
+    arrayBuffer = null
+  ) {
+    const resolvedId = sceneId || metadata?.sceneId || glbUrl;
+    if (!resolvedId) {
+      throw new Error('[plazaScene] preloadPlaza requires a valid sceneId or glbUrl.');
+    }
+
+    if (sceneCache.has(resolvedId)) {
+      const cached = sceneCache.get(resolvedId);
+      return {
+        root: cached.root,
+        cloudObjects: cached.cloudObjects,
+        lanternPositions: cached.lanternPositions,
+      };
+    }
+
+    if (preloadInflight.has(resolvedId)) {
+      return preloadInflight.get(resolvedId);
+    }
+
+    if (!glbUrl && !(arrayBuffer instanceof ArrayBuffer)) {
+      throw new Error('[plazaScene] preloadPlaza requires a glbUrl or ArrayBuffer.');
+    }
+
+    const inflight = (async () => {
+      const loader = new GLTFLoader();
+      loader.setDRACOLoader(getSharedDracoLoader());
+      let lastReportedPct = -1;
+
+      const reportProgress = (pct) => {
+        if (typeof onProgress !== 'function') return;
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        if (clamped !== lastReportedPct) {
+          lastReportedPct = clamped;
+          onProgress(clamped);
+        }
+      };
+
+      const gltf = await new Promise((resolve, reject) => {
+        if (arrayBuffer instanceof ArrayBuffer) {
+          loader.parse(arrayBuffer, './models/', resolve, reject);
+          return;
+        }
+        let fallbackPct = 5;
+        loader.load(
+          glbUrl,
+          (loaded) => {
+            reportProgress(100);
+            resolve(loaded);
+          },
+          (xhr) => {
+            if (xhr && xhr.lengthComputable && xhr.total > 0) {
+              reportProgress((xhr.loaded / xhr.total) * 98);
+            } else {
+              fallbackPct = Math.min(94, fallbackPct + 4);
+              reportProgress(fallbackPct);
+            }
+          },
+          (err) => reject(err)
+        );
+      });
+
+      const entry = prepareLoadedPlaza(gltf, metadata, resolvedId);
+      sceneCache.set(resolvedId, entry);
+
+      return {
+        root: entry.root,
+        cloudObjects: entry.cloudObjects,
+        lanternPositions: entry.lanternPositions,
+      };
+    })().finally(() => {
+      preloadInflight.delete(resolvedId);
+    });
+
+    preloadInflight.set(resolvedId, inflight);
+    return inflight;
+  }
+
+  function isScenePreloaded(sceneId) {
+    return sceneCache.has(sceneId);
+  }
+
+  async function loadPlaza(glbUrl, metadata = null, sceneId = metadata?.sceneId) {
+    const resolvedId = sceneId || metadata?.sceneId || glbUrl;
+    if (!glbUrl && !sceneCache.has(resolvedId)) {
+      throw new Error('[plazaScene] loadPlaza requires a valid glbUrl.');
+    }
+
+    // Detach currently active plaza model; preserve cached scenes so switching back stays instant
+    if (plazaRoot) {
+      const cached = isRootCached(plazaRoot);
+      scene.remove(plazaRoot);
+      if (!cached) {
+        disposeRootResources(plazaRoot);
+      }
+      plazaRoot = null;
+    }
+    clearLanternLights();
+    cloudEntries.length = 0;
+    cloudMaterials.clear();
+    voxelSunObjects.length = 0;
+    voxelSparkleObjects.length = 0;
+    lanternMaterials.clear();
+    hasVoxelSunInModel = false;
+
+    if (!sceneCache.has(resolvedId)) {
+      await preloadPlaza(glbUrl, metadata, resolvedId);
+    }
+
+    const entry = sceneCache.get(resolvedId);
+    plazaRoot = entry.root;
+    scene.add(plazaRoot);
+
+    for (let i = 0; i < entry.voxelSunObjects.length; i++) {
+      voxelSunObjects.push(entry.voxelSunObjects[i]);
+    }
+    hasVoxelSunInModel = entry.voxelSunObjects.length > 0;
+    for (let i = 0; i < entry.voxelSparkleObjects.length; i++) {
+      voxelSparkleObjects.push(entry.voxelSparkleObjects[i]);
+    }
+    for (const mat of entry.lanternMaterials) {
+      lanternMaterials.add(mat);
+    }
+
+    const lanternPositions = spawnLanternLights(entry.lanternPositions);
+
+    lightingSceneId = Object.hasOwn(GOLDEN_HOUR_PRESETS, resolvedId)
+      ? resolvedId
+      : DEFAULT_SCENE_ID;
+    photorealMaterials.setActiveScene(lightingSceneId);
     configureShadowCamera();
     applyPresetTargets(currentMode, true);
 
     return {
       root: plazaRoot,
-      cloudObjects,
+      cloudObjects: entry.cloudObjects,
       lanternPositions,
     };
   }
@@ -1365,36 +1437,23 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
 
     clearLanternLights();
 
-    if (dracoLoader) {
-      dracoLoader.dispose();
-      dracoLoader = null;
-    }
-
     if (plazaRoot) {
-      plazaRoot.traverse((node) => {
-        if (!node.isMesh) return;
-        if (node.geometry) node.geometry.dispose();
-        const mats = Array.isArray(node.material) ? node.material : [node.material];
-        for (const mat of mats) {
-          if (!mat) continue;
-          for (const key of Object.keys(mat)) {
-            const val = mat[key];
-            if (
-              val &&
-              val.isTexture &&
-              val !== mineralTextures?.bumpMap &&
-              val !== mineralTextures?.roughnessMap &&
-              !photorealMaterials.ownsTexture(val)
-            ) {
-              val.dispose();
-            }
-          }
-          mat.dispose();
-        }
-      });
+      const cached = isRootCached(plazaRoot);
       scene.remove(plazaRoot);
+      if (!cached) {
+        disposeRootResources(plazaRoot);
+      }
       plazaRoot = null;
     }
+
+    for (const entry of sceneCache.values()) {
+      if (entry.root && entry.root.parent === scene) {
+        scene.remove(entry.root);
+      }
+      disposeRootResources(entry.root);
+    }
+    sceneCache.clear();
+    preloadInflight.clear();
 
     if (mineralTextures) {
       mineralTextures.bumpMap.dispose();
@@ -1420,6 +1479,8 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     camera,
     renderer,
     loadPlaza,
+    preloadPlaza,
+    isScenePreloaded,
     setTimeOfDay,
     getTimeOfDay,
     getVisualPreset,

@@ -349,6 +349,7 @@ export class WalkController {
     // BVH Collider
     this.colliderGeometry = null;
     this.colliderBVH = null;
+    this._colliderCache = new Map();
 
     // Input state
     this._keys = new Set();
@@ -402,14 +403,16 @@ export class WalkController {
   }
 
   /**
-   * Builds the merged world-space BVH collider from solid meshes inside plazaRoot.
+   * Builds a world-space BVH collider entry { geometry, bvh, walkableBounds }
+   * from solid meshes inside plazaRoot.
    */
-  buildCollider(plazaRoot, metadata = null) {
-    this._disposeCollider();
-
+  _buildColliderData(plazaRoot, metadata = null) {
     if (!plazaRoot) {
-      this._walkableBounds = parseWalkableBounds(metadata, null);
-      return;
+      return {
+        geometry: null,
+        bvh: null,
+        walkableBounds: parseWalkableBounds(metadata, null),
+      };
     }
 
     plazaRoot.updateMatrixWorld(true);
@@ -436,8 +439,11 @@ export class WalkController {
     });
 
     if (geometries.length === 0) {
-      this._walkableBounds = parseWalkableBounds(metadata, null);
-      return;
+      return {
+        geometry: null,
+        bvh: null,
+        walkableBounds: parseWalkableBounds(metadata, null),
+      };
     }
 
     let merged = null;
@@ -454,26 +460,68 @@ export class WalkController {
 
     if (!merged || !merged.attributes.position || merged.attributes.position.count < 3) {
       if (merged) merged.dispose();
-      this._walkableBounds = parseWalkableBounds(metadata, null);
-      return;
+      return {
+        geometry: null,
+        bvh: null,
+        walkableBounds: parseWalkableBounds(metadata, null),
+      };
     }
 
     merged.computeBoundingBox();
     merged.computeBoundingSphere();
 
+    let bvh = null;
+    let geometry = merged;
     try {
-      const bvh = new MeshBVH(merged, { maxLeafTris: 10 });
+      bvh = new MeshBVH(merged, { maxLeafTris: 10 });
       merged.boundsTree = bvh;
-      this.colliderGeometry = merged;
-      this.colliderBVH = bvh;
     } catch (err) {
       console.error('[WalkController] Failed to construct MeshBVH:', err);
       merged.dispose();
-      this.colliderGeometry = null;
-      this.colliderBVH = null;
+      geometry = null;
+      bvh = null;
     }
 
-    this._walkableBounds = parseWalkableBounds(metadata, this.colliderGeometry?.boundingBox || null);
+    return {
+      geometry,
+      bvh,
+      walkableBounds: parseWalkableBounds(metadata, geometry?.boundingBox || null),
+    };
+  }
+
+  /**
+   * Pre-builds and caches the BVH collider for `sceneId` without changing the active collider.
+   */
+  prebuildCollider(sceneId, plazaRoot, metadata = null) {
+    if (!sceneId || this._colliderCache.has(sceneId)) {
+      return this._colliderCache.get(sceneId) || null;
+    }
+    const entry = this._buildColliderData(plazaRoot, metadata);
+    this._colliderCache.set(sceneId, entry);
+    return entry;
+  }
+
+  /**
+   * Activates (or builds + caches) the merged world-space BVH collider for `plazaRoot`.
+   */
+  buildCollider(plazaRoot, metadata = null, sceneId = null) {
+    this._disposeCollider();
+
+    if (sceneId && this._colliderCache.has(sceneId)) {
+      const entry = this._colliderCache.get(sceneId);
+      this.colliderGeometry = entry.geometry;
+      this.colliderBVH = entry.bvh;
+      this._walkableBounds = entry.walkableBounds;
+      return;
+    }
+
+    const entry = this._buildColliderData(plazaRoot, metadata);
+    if (sceneId) {
+      this._colliderCache.set(sceneId, entry);
+    }
+    this.colliderGeometry = entry.geometry;
+    this.colliderBVH = entry.bvh;
+    this._walkableBounds = entry.walkableBounds;
   }
 
   _manualMergePositionGeometries(geometries) {
@@ -497,10 +545,20 @@ export class WalkController {
     return geo;
   }
 
+  _isColliderCached(geo) {
+    if (!geo) return false;
+    for (const entry of this._colliderCache.values()) {
+      if (entry.geometry === geo) return true;
+    }
+    return false;
+  }
+
   _disposeCollider() {
     if (this.colliderGeometry) {
-      this.colliderGeometry.boundsTree = null;
-      this.colliderGeometry.dispose();
+      if (!this._isColliderCached(this.colliderGeometry)) {
+        this.colliderGeometry.boundsTree = null;
+        this.colliderGeometry.dispose();
+      }
       this.colliderGeometry = null;
     }
     this.colliderBVH = null;
@@ -2341,6 +2399,13 @@ export class WalkController {
 
     this.unlockPointer();
     this._disposeCollider();
+    for (const entry of this._colliderCache.values()) {
+      if (entry.geometry) {
+        entry.geometry.boundsTree = null;
+        entry.geometry.dispose();
+      }
+    }
+    this._colliderCache.clear();
 
     if (this._avatar?.mixer) {
       this._avatar.mixer.stopAllAction();

@@ -1,4 +1,5 @@
 import { createUrretxuMap } from './map/urretxuMap.js';
+import { createPreloader } from './ui/preloader.js';
 import { isMobileDevice } from './utils/device.js';
 import { DEFAULT_TIME_OF_DAY } from './scene/lighting/defaults.js';
 
@@ -22,6 +23,20 @@ const WEATHER_LABELS = {
 
 const TIME_ORDER = ['day', 'sunset', 'night'];
 const WEATHER_ORDER = ['clear', 'sirimiri', 'snow', 'fog'];
+
+const PRELOAD_ORDER = [
+  'iparragirre-plaza',
+  'pagoeta-plaza',
+  'gernikako-arbola-plaza',
+  'santa-barbara',
+];
+
+const EXPECTED_GLB_BYTES = {
+  'iparragirre-plaza': 3896140,
+  'pagoeta-plaza': 4196840,
+  'gernikako-arbola-plaza': 2917904,
+  'santa-barbara': 9249400,
+};
 
 const SCENE_CONFIGS = {
   'iparragirre-plaza': {
@@ -68,6 +83,13 @@ async function bootstrap() {
   if (!canvas || !hudRoot) {
     throw new Error('Ez dira aurkitu #plaza-canvas edo #hud-root edukiontziak.');
   }
+
+  // Swiss editorial preloader mounted immediately over Warm Paper Canvas
+  const preloader = createPreloader(document.body);
+  preloader.setProgress(0, '3D motorra abiarazten…');
+  let bootPreloading = true;
+  let introWarmedUp = false;
+  const compiledScenes = new Set();
 
   // Core state
   let metadata = null;
@@ -131,13 +153,14 @@ async function bootstrap() {
   let pendingAudioUnlock = false;
 
   function removeAudioUnlockListeners() {
-    window.removeEventListener('click', tryUnlockAudio, true);
-    window.removeEventListener('touchend', tryUnlockAudio, true);
-    window.removeEventListener('pointerdown', tryUnlockAudio, true);
-    window.removeEventListener('keydown', tryUnlockAudio, true);
+    window.removeEventListener('click', tryUnlockAudioFromPassiveGesture, true);
+    window.removeEventListener('touchend', tryUnlockAudioFromPassiveGesture, true);
+    window.removeEventListener('pointerdown', tryUnlockAudioFromPassiveGesture, true);
+    window.removeEventListener('keydown', tryUnlockAudioFromPassiveGesture, true);
   }
 
   async function tryUnlockAudio() {
+    if (bootPreloading) return false;
     if (audioUnlocked) return true;
     if (!spatialAudio) {
       pendingAudioUnlock = true;
@@ -152,10 +175,15 @@ async function bootstrap() {
     return Boolean(ok);
   }
 
-  window.addEventListener('click', tryUnlockAudio, { capture: true, passive: true });
-  window.addEventListener('touchend', tryUnlockAudio, { capture: true, passive: true });
-  window.addEventListener('pointerdown', tryUnlockAudio, { capture: true, passive: true });
-  window.addEventListener('keydown', tryUnlockAudio, { capture: true, passive: true });
+  function tryUnlockAudioFromPassiveGesture() {
+    if (bootPreloading || urretxuMapOpen || audioUnlocked) return;
+    tryUnlockAudio();
+  }
+
+  window.addEventListener('click', tryUnlockAudioFromPassiveGesture, { capture: true, passive: true });
+  window.addEventListener('touchend', tryUnlockAudioFromPassiveGesture, { capture: true, passive: true });
+  window.addEventListener('pointerdown', tryUnlockAudioFromPassiveGesture, { capture: true, passive: true });
+  window.addEventListener('keydown', tryUnlockAudioFromPassiveGesture, { capture: true, passive: true });
 
   // ============================================================================
   // 1. Mount & paint 2D Urretxu Vector Map IMMEDIATELY (zero Three.js cost)
@@ -172,7 +200,7 @@ async function bootstrap() {
     onSelectLocation: enterLocation,
   });
   urretxuMap.show();
-  urretxuMap.setLoadState({ ready: true, progress: 100, label: 'Prest' });
+  urretxuMap.setLoadState({ ready: false, progress: 0, label: 'Kargatzen…' });
   urretxuMapOpen = true;
 
   function setLoadProgress(pct, label, isReady = ready) {
@@ -225,6 +253,8 @@ async function bootstrap() {
   function applyLocationExtrasVisibility(sceneId) {
     const isCustomIsolated = sceneId === 'santa-barbara' || sceneId === 'gernikako-arbola-plaza';
     const hasInfoPoints = sceneId !== 'santa-barbara';
+
+    spatialAudio?.setLocationPreset?.(sceneId);
 
     if (voxelPigeons?.group) voxelPigeons.group.visible = true;
     voxelPigeons?.setLocationPreset?.(sceneId, loadedRoot);
@@ -525,6 +555,7 @@ async function bootstrap() {
     if (droneCamera?.isActive()) {
       droneCamera.exit();
     }
+    spatialAudio?.setDroneWind?.(0);
     urretxuMapOpen = true;
     urretxuMap.show();
     urretxuMap.setLoadState({ ready: true, progress: 100, label: 'Prest' });
@@ -652,6 +683,7 @@ async function bootstrap() {
       plazaScene = createPlazaScene({
         canvas,
         onProgress: (pct) => {
+          if (bootPreloading) return;
           const mapped = 15 + Math.round(Math.max(0, Math.min(100, pct)) * 0.72);
           setLoadProgress(mapped, `${activeLoadingLabel} deskargatzen (${Math.round(pct)}%)…`, false);
         },
@@ -888,6 +920,7 @@ async function bootstrap() {
 
       spatialAudio = createSpatialAudio({ scene: plazaScene.scene, camera: plazaScene.camera });
       spatialAudio.setRoot?.(root);
+      spatialAudio.setLocationPreset?.(activeSceneId || 'iparragirre-plaza');
       spatialAudio.setTimeOfDay?.(currentTimeOfDay);
       spatialAudio.setWeather?.(currentWeather);
       hud?.setMusicEnabled?.(true);
@@ -949,7 +982,7 @@ async function bootstrap() {
   }
 
   // ============================================================================
-  // 5. Smart On-Demand Plaza Loading (zero wasted download of unselected plaza)
+  // 5. Instant Cached Plaza Switching & On-Demand Fallback Loader
   // ============================================================================
   async function loadOrSwitchScene(sceneId) {
     const targetId = SCENE_CONFIGS[sceneId] ? sceneId : 'iparragirre-plaza';
@@ -959,12 +992,17 @@ async function bootstrap() {
 
     const cfg = SCENE_CONFIGS[targetId];
     const isFirstLoad = !ready;
+    const isPreloaded = Boolean(plazaScene?.isScenePreloaded?.(targetId));
     activeLoadingLabel = cfg.label;
-    setLoadProgress(10, `${cfg.label} kargatzen…`, false);
+    if (!isPreloaded && !bootPreloading) {
+      setLoadProgress(10, `${cfg.label} kargatzen…`, false);
+    }
 
-    // Fetch metadata JSON (cached if prefetched) and load ONLY the chosen plaza GLB
+    // Fetch metadata JSON (cached if prefetched) and attach cached plaza (or load on demand)
     const nextMeta = await fetchSceneMetadata(targetId);
-    setLoadProgress(15, `${cfg.label} deskargatzen…`, false);
+    if (!isPreloaded && !bootPreloading) {
+      setLoadProgress(15, `${cfg.label} deskargatzen…`, false);
+    }
     const { root } = await plazaScene.loadPlaza(cfg.glbUrl, nextMeta, targetId);
 
     metadata = nextMeta;
@@ -975,11 +1013,17 @@ async function bootstrap() {
       controller.exitSit();
     }
 
-    setLoadProgress(90, 'Plazaren talkak prestatzen…', false);
-    await new Promise((r) => requestAnimationFrame(r));
-    controller.buildCollider(root, metadata);
+    if (!isPreloaded) {
+      if (!bootPreloading) {
+        setLoadProgress(90, 'Plazaren talkak prestatzen…', false);
+      }
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    controller.buildCollider(root, metadata, targetId);
 
-    setLoadProgress(97, 'Ibilaldia prestatzen…', false);
+    if (!isPreloaded && !bootPreloading) {
+      setLoadProgress(97, 'Ibilaldia prestatzen…', false);
+    }
     if (isFirstLoad) {
       applyLens('0.5x', false);
     }
@@ -1002,7 +1046,10 @@ async function bootstrap() {
     }
     nightWindows?.update?.(2.0, { timeOfDay: targetTime });
     plazaScene.renderer.shadowMap.needsUpdate = true;
-    plazaScene.renderer.compile(plazaScene.scene, plazaScene.camera);
+    if (!compiledScenes.has(targetId)) {
+      plazaScene.renderer.compile(plazaScene.scene, plazaScene.camera);
+      compiledScenes.add(targetId);
+    }
 
     const initialMode = controller.getState().viewMode;
     hud?.setViewMode?.(initialMode);
@@ -1011,29 +1058,39 @@ async function bootstrap() {
     introFlyIn.prime(spawnCfg);
     plazaScene.resize();
     plazaScene.render();
-    introFlyIn.warmUp(plazaScene.renderer, plazaScene.scene, plazaScene.camera);
+    if (!introWarmedUp) {
+      introFlyIn.warmUp(plazaScene.renderer, plazaScene.scene, plazaScene.camera);
+      introWarmedUp = true;
+    }
 
     ready = true;
     if (window.__PLAZA_APP__) {
       window.__PLAZA_APP__.metadata = metadata;
     }
-    hud?.setLoadingProgress?.(100, 'Plaza prest dago');
-    hud?.setReady?.(metadata);
-    urretxuMap.setLoadState({ ready: true, progress: 100, label: 'Plaza prest dago' });
+    if (!bootPreloading) {
+      hud?.setLoadingProgress?.(100, 'Plaza prest dago');
+      hud?.setReady?.(metadata);
+      urretxuMap.setLoadState({ ready: true, progress: 100, label: 'Plaza prest dago' });
+    }
   }
 
   async function enterLocation(pin) {
-    if (!pin?.available || switchingScene) return;
+    if (!pin?.available || switchingScene || bootPreloading) return;
+
+    const targetSceneId = SCENE_CONFIGS[pin.sceneId] ? pin.sceneId : 'iparragirre-plaza';
+    spatialAudio?.setLocationPreset?.(targetSceneId);
 
     // Invoke synchronously inside the user gesture for reliable mobile Web Audio unlock
     const unlockPromise = tryUnlockAudio();
     switchingScene = true;
 
-    const targetSceneId = SCENE_CONFIGS[pin.sceneId] ? pin.sceneId : 'iparragirre-plaza';
     const cfg = SCENE_CONFIGS[targetSceneId];
 
     try {
-      setLoadProgress(5, `${cfg.label} abiarazten…`, false);
+      const alreadyPreloaded = Boolean(plazaScene?.isScenePreloaded?.(targetSceneId));
+      if (!alreadyPreloaded) {
+        setLoadProgress(5, `${cfg.label} abiarazten…`, false);
+      }
       await ensureCoreEngine();
 
       // Keep all Liquid Glass HUD chrome completely hidden
@@ -1045,15 +1102,19 @@ async function bootstrap() {
         controller.unlockPointer();
       }
 
+      let switched = false;
       if (targetSceneId !== activeSceneId || !ready) {
         await loadOrSwitchScene(targetSceneId);
+        switched = true;
       }
 
       // Prime and render frame 0 of the TARGET plaza while the 2D Urretxu map is still opaque
       const spawnCfg = metadata?.spawn || cfg.fallbackSpawn;
-      introFlyIn?.prime?.(spawnCfg);
-      if (plazaScene) {
-        plazaScene.render();
+      if (!switched) {
+        introFlyIn?.prime?.(spawnCfg);
+        if (plazaScene) {
+          plazaScene.render();
+        }
       }
 
       startAnimationLoop();
@@ -1239,19 +1300,201 @@ async function bootstrap() {
     metadata,
   };
 
+  async function fetchGlbBufferWithProgress(url, expectedBytes, onChunkProgress) {
+    const resp = await fetch(url);
+    if (!resp.ok) {
+      throw new Error(`Ezin izan da ${url} deskargatu (HTTP ${resp.status})`);
+    }
+    const headerLen = Number(resp.headers?.get('content-length'));
+    const total = Number.isFinite(headerLen) && headerLen > 0 ? headerLen : expectedBytes;
+
+    if (!resp.body || typeof resp.body.getReader !== 'function') {
+      const buf = await resp.arrayBuffer();
+      onChunkProgress(buf.byteLength, buf.byteLength, true);
+      return buf;
+    }
+
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let received = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        chunks.push(value);
+        received += value.byteLength;
+        onChunkProgress(received, Math.max(total, received), false);
+      }
+    }
+
+    const merged = new Uint8Array(received);
+    let offset = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      merged.set(chunks[i], offset);
+      offset += chunks[i].byteLength;
+    }
+    onChunkProgress(received, received, true);
+    return merged.buffer;
+  }
+
   // ============================================================================
-  // 7. Background Warm-up after first 2D Map paint (zero GLB download!)
-  //    Pre-loads core 3D chunks + Draco worker + lightweight JSON metadata.
+  // 7. Upfront Boot Preloader: All 4 Plazas (GLB + BVH + Shaders + Subsystems)
   // ============================================================================
-  requestAnimationFrame(() => {
-    setTimeout(() => {
-      ensureCoreEngine().catch((err) => {
-        console.warn('[PlazaWalkthrough] Background 3D warm-up warning:', err);
-      });
-      fetchSceneMetadata('iparragirre-plaza').catch(() => {});
-      fetchSceneMetadata('pagoeta-plaza').catch(() => {});
-    }, 0);
-  });
+  async function preloadAllLocations() {
+    try {
+      // Phase 1 (0% -> 8%): Core 3D engine + all 4 scene metadata JSONs in parallel
+      preloader.setProgress(2, '3D motorra eta datuak abiarazten…');
+      await Promise.all([
+        ensureCoreEngine(),
+        ...PRELOAD_ORDER.map((id) =>
+          fetchSceneMetadata(id).catch((err) => {
+            console.warn(`[PlazaWalkthrough] Metadata preload warning (${id}):`, err);
+            return null;
+          })
+        ),
+      ]);
+      preloader.setProgress(8, 'Lau plazen 3D ereduak deskargatzen…');
+
+      // Phase 2 (8% -> 62%): Stream-download all 4 GLB ArrayBuffers in parallel
+      const totalExpectedBytes = PRELOAD_ORDER.reduce(
+        (sum, id) => sum + (EXPECTED_GLB_BYTES[id] || 4000000),
+        0
+      );
+      const sceneFrac = Object.fromEntries(PRELOAD_ORDER.map((id) => [id, 0]));
+      const glbBuffers = new Map();
+
+      const updatePhase2 = () => {
+        let weighted = 0;
+        for (const id of PRELOAD_ORDER) {
+          const w = (EXPECTED_GLB_BYTES[id] || 4000000) / totalExpectedBytes;
+          weighted += sceneFrac[id] * w;
+        }
+        preloader.setProgress(8 + weighted * 54, 'Lau plazen 3D ereduak deskargatzen…');
+      };
+
+      await Promise.all(
+        PRELOAD_ORDER.map(async (sceneId) => {
+          const cfg = SCENE_CONFIGS[sceneId];
+          const expected = EXPECTED_GLB_BYTES[sceneId] || 4000000;
+          preloader.setPlazaState(sceneId, 'downloading', 0);
+          try {
+            const buffer = await fetchGlbBufferWithProgress(
+              cfg.glbUrl,
+              expected,
+              (received, total, isDone) => {
+                const frac = isDone ? 1 : Math.min(0.99, received / Math.max(total, 1));
+                if (frac > sceneFrac[sceneId]) {
+                  sceneFrac[sceneId] = frac;
+                }
+                preloader.setPlazaState(
+                  sceneId,
+                  'downloading',
+                  Math.round(sceneFrac[sceneId] * 100)
+                );
+                updatePhase2();
+              }
+            );
+            glbBuffers.set(sceneId, buffer);
+            sceneFrac[sceneId] = 1;
+            preloader.setPlazaState(sceneId, 'downloading', 100);
+            updatePhase2();
+          } catch (err) {
+            console.warn(`[PlazaWalkthrough] GLB preload warning (${sceneId}):`, err);
+            sceneFrac[sceneId] = 1;
+            preloader.setPlazaState(sceneId, 'error', 'ONDOREN');
+            updatePhase2();
+          }
+        })
+      );
+
+      // Phase 3 (62% -> 88%): Sequentially parse GLB + prebuild BVH collider per plaza
+      const sceneCount = PRELOAD_ORDER.length;
+      for (let i = 0; i < sceneCount; i++) {
+        const sceneId = PRELOAD_ORDER[i];
+        const cfg = SCENE_CONFIGS[sceneId];
+        const buffer = glbBuffers.get(sceneId) || null;
+        glbBuffers.delete(sceneId);
+
+        const basePct = 62 + (i / sceneCount) * 26;
+        const endPct = 62 + ((i + 1) / sceneCount) * 26;
+
+        if (!buffer) {
+          preloader.setProgress(endPct, `${cfg.label} eskaerapean kargatuko da…`);
+          continue;
+        }
+
+        try {
+          const meta =
+            metadataCache.get(sceneId) ||
+            (await fetchSceneMetadata(sceneId).catch(() => null));
+          preloader.setPlazaState(sceneId, 'building', 'DEKODETZEN…');
+          preloader.setProgress(basePct + 1.5, `${cfg.label} geometria prestatzen…`);
+
+          const { root } = await plazaScene.preloadPlaza(cfg.glbUrl, meta, sceneId, buffer);
+          await new Promise((r) => requestAnimationFrame(r));
+
+          preloader.setPlazaState(sceneId, 'building', 'TALKAK (BVH)…');
+          preloader.setProgress((basePct + endPct) * 0.5 + 1.5, `${cfg.label} talkak eraikitzen…`);
+          controller.prebuildCollider(sceneId, root, meta);
+
+          preloader.setPlazaState(sceneId, 'ready');
+          preloader.setProgress(endPct, `${cfg.label} prest`);
+          await new Promise((r) => requestAnimationFrame(r));
+        } catch (err) {
+          console.warn(`[PlazaWalkthrough] Scene preload parse/BVH warning (${sceneId}):`, err);
+          preloader.setPlazaState(sceneId, 'error', 'ONDOREN');
+        }
+      }
+
+      // Phase 4 (88% -> 100%): Pre-warm shaders/IBL, attach Iparragirre + deferred subsystems
+      preloader.setProgress(88, 'Soinu espaziala eta shaderrak prestatzen…');
+      if (plazaScene && controller) {
+        const secondaryIds = PRELOAD_ORDER.filter(
+          (id) => id !== 'iparragirre-plaza' && plazaScene.isScenePreloaded(id)
+        );
+        for (let idx = 0; idx < secondaryIds.length; idx++) {
+          const id = secondaryIds[idx];
+          const cfg = SCENE_CONFIGS[id];
+          const meta = metadataCache.get(id) || null;
+          await plazaScene.loadPlaza(cfg.glbUrl, meta, id);
+          if (!compiledScenes.has(id)) {
+            plazaScene.renderer.compile(plazaScene.scene, plazaScene.camera);
+            compiledScenes.add(id);
+          }
+          preloader.setProgress(89 + ((idx + 1) / Math.max(1, secondaryIds.length)) * 5);
+          await new Promise((r) => requestAnimationFrame(r));
+        }
+
+        const primaryId = plazaScene.isScenePreloaded('iparragirre-plaza')
+          ? 'iparragirre-plaza'
+          : PRELOAD_ORDER.find((id) => plazaScene.isScenePreloaded(id)) || null;
+
+        if (primaryId) {
+          await loadOrSwitchScene(primaryId);
+          preloader.setProgress(96, 'Usoak, audio espaziala eta xehetasunak abiarazten…');
+          await ensureDeferredSubsystems();
+          await new Promise((r) => requestAnimationFrame(r));
+          plazaScene.renderer.compile(plazaScene.scene, plazaScene.camera);
+          compiledScenes.add(primaryId);
+        }
+      }
+    } catch (err) {
+      console.warn('[PlazaWalkthrough] Boot preload warning:', err);
+    } finally {
+      bootPreloading = false;
+      preloader.setProgress(100, 'Urretxu 3D prest dago');
+      urretxuMap.setLoadState({ ready: true, progress: 100, label: 'Prest' });
+      if (ready) {
+        hud?.setLoadingProgress?.(100, 'Plaza prest dago');
+        hud?.setReady?.(metadata);
+      }
+      await new Promise((r) => requestAnimationFrame(r));
+      await preloader.dismiss();
+    }
+  }
+
+  preloadAllLocations();
 }
 
 bootstrap();

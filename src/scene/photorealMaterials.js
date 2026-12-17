@@ -457,10 +457,14 @@ export function createPhotorealMaterialEngine(renderer, { isMobile = false } = {
     return Boolean(tex && ownedTextures.has(tex));
   }
 
+  function setActiveScene(sceneId) {
+    sharedUniforms.uUpperDeckY.value = sceneId === 'gernikako-arbola-plaza' ? 4.35 : -999.0;
+  }
+
   function enhanceRoot(root, sceneId = '') {
     if (!root || typeof root.traverse !== 'function') return;
 
-    sharedUniforms.uUpperDeckY.value = sceneId === 'gernikako-arbola-plaza' ? 4.35 : -999.0;
+    setActiveScene(sceneId);
     const visitedMats = new Set();
 
     root.traverse((node) => {
@@ -593,6 +597,7 @@ export function createPhotorealMaterialEngine(renderer, { isMobile = false } = {
   }
 
   return {
+    setActiveScene,
     enhanceRoot,
     ownsTexture,
     update,
