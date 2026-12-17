@@ -52,6 +52,56 @@ const PIGEON_SPOTS_PAGOETA = [
   { homeX: -27.2, homeZ:  3.5,  perchX: -24.5, perchY:  0.86, perchZ:  13.10 },
 ];
 
+// Gernikako Arbola Plaza (12 on lower granite esplanade y=0 + 2 on upper Labeaga promenade y=4.35)
+const PIGEON_SPOTS_GERNIKAKO = [
+  { homeX: -5.8, homeZ:  1.4, homeY: 0.0,  perchX: -7.2,  perchY: 5.38, perchZ:  -6.5 },
+  { homeX: -3.4, homeZ:  4.2, homeY: 0.0,  perchX: -8.1,  perchY: 7.02, perchZ:  -8.6 },
+  { homeX: -1.2, homeZ:  0.8, homeY: 0.0,  perchX: -1.5,  perchY: 1.92, perchZ:  -5.4 },
+  { homeX:  1.6, homeZ:  3.6, homeY: 0.0,  perchX:  3.8,  perchY: 2.40, perchZ:  -6.3 },
+  { homeX:  4.2, homeZ: -1.2, homeY: 0.0,  perchX:  7.5,  perchY: 3.36, perchZ:  -8.1 },
+  { homeX:  6.4, homeZ:  2.4, homeY: 0.0,  perchX: 11.5,  perchY: 1.44, perchZ:  -4.5 },
+  { homeX:  9.2, homeZ:  5.8, homeY: 0.0,  perchX: 16.0,  perchY: 0.50, perchZ:   5.5 },
+  { homeX: 12.1, homeZ:  1.8, homeY: 0.0,  perchX: 16.2,  perchY: 0.50, perchZ:   1.2 },
+  { homeX:  2.2, homeZ:  7.4, homeY: 0.0,  perchX: -2.5,  perchY: 4.35, perchZ:  12.6 },
+  { homeX: -2.6, homeZ:  8.2, homeY: 0.0,  perchX: -6.8,  perchY: 4.35, perchZ:  12.6 },
+  { homeX: -7.1, homeZ:  5.6, homeY: 0.0,  perchX: -9.8,  perchY: 4.35, perchZ:   1.5 },
+  { homeX: 10.6, homeZ: -1.6, homeY: 0.0,  perchX: 14.5,  perchY: 5.35, perchZ: -12.8 },
+  { homeX:  1.4, homeZ: -14.2, homeY: 4.35, perchX:  1.5,  perchY: 5.35, perchZ: -13.0 },
+  { homeX:  9.8, homeZ: -14.4, homeY: 4.35, perchX: 10.2,  perchY: 5.35, perchZ: -13.0 },
+];
+
+// Santa Barbara recreational sanctuary (meadow, Ermita terrace, picnic tables, west lawn & giant bench)
+const PIGEON_SPOTS_SANTA_BARBARA = [
+  { homeX: -3.2, homeZ:  2.4, homeY: 0.0, perchX:  -4.8, perchY: 6.28, perchZ: -10.5 },
+  { homeX:  1.8, homeZ:  4.2, homeY: 0.0, perchX:   4.8, perchY: 6.28, perchZ: -12.0 },
+  { homeX: -0.6, homeZ:  7.8, homeY: 0.0, perchX:  0.65, perchY: 9.42, perchZ:  -9.9 },
+  { homeX:  3.4, homeZ: 10.5, homeY: 0.0, perchX:   6.5, perchY: 1.62, perchZ:  -2.5 },
+  { homeX: -3.8, homeZ: 13.6, homeY: 0.0, perchX: -11.4, perchY: 2.52, perchZ:  -2.6 },
+  { homeX:  1.4, homeZ: 15.2, homeY: 0.0, perchX:  -6.5, perchY: 1.42, perchZ:   3.7 },
+  { homeX: -2.4, homeZ: -7.4, homeY: 0.55, perchX: -3.2, perchY: 6.28, perchZ:  -9.6 },
+  { homeX:  2.6, homeZ: -7.2, homeY: 0.55, perchX:  3.2, perchY: 6.28, perchZ:  -9.6 },
+  { homeX:  4.8, homeZ:  6.4, homeY: 0.0, perchX:   7.2, perchY: 0.88, perchZ:   6.8 },
+  { homeX:  8.6, homeZ:  9.2, homeY: 0.0, perchX:  10.5, perchY: 3.12, perchZ:  -2.8 },
+  { homeX: 12.8, homeZ: 12.4, homeY: 0.0, perchX:  10.2, perchY: 0.88, perchZ:  11.4 },
+  { homeX: -12.8, homeZ: 8.6, homeY: 0.0, perchX: -11.4, perchY: 2.52, perchZ:  -2.6 },
+  { homeX: -1.8, homeZ: 20.4, homeY: 0.0, perchX:  -1.4, perchY: 1.72, perchZ:  25.8 },
+  { homeX:  2.4, homeZ: 21.8, homeY: 0.0, perchX:  -2.2, perchY: 1.72, perchZ:  25.8 },
+];
+
+const PIGEON_SPOTS_BY_SCENE = {
+  'iparragirre-plaza': PIGEON_SPOTS_IPARRAGIRRE,
+  'pagoeta-plaza': PIGEON_SPOTS_PAGOETA,
+  'gernikako-arbola-plaza': PIGEON_SPOTS_GERNIKAKO,
+  'santa-barbara': PIGEON_SPOTS_SANTA_BARBARA,
+};
+
+function getOrbitCenter(sceneId) {
+  if (sceneId === 'pagoeta-plaza') return { x: -1.0, z: 4.5 };
+  if (sceneId === 'gernikako-arbola-plaza') return { x: 1.5, z: 2.0 };
+  if (sceneId === 'santa-barbara') return { x: 0.0, z: 4.0 };
+  return { x: -1.5, z: 1.5 };
+}
+
 const PIGEON_SPOTS = PIGEON_SPOTS_IPARRAGIRRE;
 
 const GROUND_Y = 0.0;
@@ -188,9 +238,49 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
   let disposed = false;
   let cooCooldown = 2.8;
   let takeoffSoundCooldown = 0;
+  let activeLocationId = 'iparragirre-plaza';
+  let activeRoot = null;
+  let groundMeshes = [];
 
-  // Scratch coordinates (zero per-frame allocations)
+  // Scratch coordinates & terrain raycaster (zero per-frame allocations)
   const _audioPos = { x: 0, y: 0, z: 0 };
+  const _groundRaycaster = new THREE.Raycaster();
+  const _rayOrigin = new THREE.Vector3();
+  const _rayDown = new THREE.Vector3(0, -1, 0);
+  const _rayHits = [];
+
+  function refreshGroundMeshes(sceneId, root) {
+    groundMeshes = [];
+    if (sceneId !== 'santa-barbara' || !root || typeof root.traverse !== 'function') {
+      return;
+    }
+    root.traverse((obj) => {
+      if (
+        obj.isMesh &&
+        obj.visible &&
+        /M01_Terreno|M01_Explanada|M01_Escalinata/i.test(obj.name || '') &&
+        !/_NoShadow/i.test(obj.name || '')
+      ) {
+        groundMeshes.push(obj);
+      }
+    });
+  }
+
+  function sampleGroundY(x, z, fallbackY = GROUND_Y) {
+    if (groundMeshes.length === 0) return fallbackY;
+    _rayOrigin.set(x, 12.0, z);
+    _groundRaycaster.set(_rayOrigin, _rayDown);
+    _groundRaycaster.far = 24.0;
+    _rayHits.length = 0;
+    _groundRaycaster.intersectObjects(groundMeshes, false, _rayHits);
+    if (_rayHits.length > 0) {
+      const y = _rayHits[0].point.y;
+      if (Number.isFinite(y)) {
+        return Math.max(-1.5, Math.min(3.0, y));
+      }
+    }
+    return fallbackY;
+  }
 
   function playClip(p, clipName, fadeSec = 0.16, timeScale = 1.0) {
     if (!p.actions || !p.actions[clipName]) return;
@@ -231,8 +321,9 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
 
     if (soarAfter) {
       // Launch upward into a sweeping aerial orbit point above the active plaza
-      const orbitCx = activeLocationId === 'pagoeta-plaza' ? -1.0 : -1.5;
-      const orbitCz = activeLocationId === 'pagoeta-plaza' ? 4.5 : 1.5;
+      const orbit = getOrbitCenter(activeLocationId);
+      const orbitCx = orbit.x;
+      const orbitCz = orbit.z;
       const orbitAngle = Math.atan2(p.z - orbitCz, p.x - orbitCx) + (Math.random() > 0.5 ? 0.85 : -0.85);
       const orbitR = 7.5 + Math.random() * 5.0;
       p.orbitDir = Math.random() > 0.5 ? 1 : -1;
@@ -243,7 +334,7 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
       p.soarElapsed = 0;
 
       p.destX = orbitCx + Math.cos(orbitAngle) * orbitR;
-      p.destY = p.orbitHeight;
+      p.destY = orbit.height ?? p.orbitHeight;
       p.destZ = orbitCz + Math.sin(orbitAngle) * orbitR;
       p.flightDuration = 1.45 + Math.random() * 0.35;
       p.arcApex = 1.4 + Math.random() * 0.8;
@@ -274,8 +365,8 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
     p.startY = p.y;
     p.startZ = p.z;
     p.destX = p.homeX + (Math.random() - 0.5) * 1.1;
-    p.destY = GROUND_Y;
     p.destZ = p.homeZ + (Math.random() - 0.5) * 1.1;
+    p.destY = sampleGroundY(p.destX, p.destZ, p.homeY ?? GROUND_Y);
     p.flightT = 0;
     const dx = p.destX - p.startX;
     const dz = p.destZ - p.startZ;
@@ -286,11 +377,12 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
   }
 
   function snapToPerch(p) {
+    const orbit = getOrbitCenter(activeLocationId);
     p.state = 'perched';
     p.x = p.perchX;
     p.y = p.perchY;
     p.z = p.perchZ;
-    p.yaw = Math.atan2(-p.perchX, 4.0 - p.perchZ);
+    p.yaw = Math.atan2(orbit.x - p.perchX, orbit.z - p.perchZ);
     p.bank = 0;
     p.root.position.set(p.x, p.y, p.z);
     p.root.rotation.set(0, p.yaw, 0);
@@ -367,21 +459,22 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
           currentClip: null,
           state: i === 7 || i === 10 ? 'soaring' : 'pecking',
           homeX: spot.homeX,
+          homeY: spot.homeY ?? GROUND_Y,
           homeZ: spot.homeZ,
           perchX: spot.perchX,
           perchY: spot.perchY,
           perchZ: spot.perchZ,
           x: spot.homeX,
-          y: GROUND_Y,
+          y: spot.homeY ?? GROUND_Y,
           z: spot.homeZ,
           yaw: initialYaw,
           targetYaw: initialYaw,
           bank: 0,
           startX: spot.homeX,
-          startY: GROUND_Y,
+          startY: spot.homeY ?? GROUND_Y,
           startZ: spot.homeZ,
           destX: spot.homeX,
-          destY: GROUND_Y,
+          destY: spot.homeY ?? GROUND_Y,
           destZ: spot.homeZ,
           arcApex: 2.0,
           flightT: 0,
@@ -399,6 +492,7 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
           peckBurstRemaining: 0,
           wandering: false,
           wanderX: spot.homeX,
+          wanderY: spot.homeY ?? GROUND_Y,
           wanderZ: spot.homeZ,
           wanderTimer: 1.2 + i * 0.55,
           pendingSpookDelay: -1,
@@ -423,7 +517,8 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
       }
 
       loaded = true;
-      if (activeLocationId !== 'iparragirre-plaza') {
+      refreshGroundMeshes(activeLocationId, activeRoot);
+      if (activeLocationId !== 'iparragirre-plaza' || groundMeshes.length > 0) {
         applyLocationSpotsToFlock(activeLocationId);
       }
     },
@@ -555,6 +650,7 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
           const radius = 0.45 + Math.random() * 0.95;
           p.wanderX = p.homeX + Math.cos(angle) * radius;
           p.wanderZ = p.homeZ + Math.sin(angle) * radius;
+          p.wanderY = sampleGroundY(p.wanderX, p.wanderZ, p.homeY ?? GROUND_Y);
           p.wanderTimer = 2.4 + Math.random() * 2.8;
           playClip(p, 'Walk', 0.14, 1.15);
         }
@@ -565,6 +661,7 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
           const distSq = dx * dx + dz * dz;
           if (distSq < 0.004) {
             p.wandering = false;
+            p.y = p.wanderY ?? p.y;
             p.peckTimer = 0.25 + Math.random() * 0.6;
             playClip(p, 'Idle', 0.16, 1.0);
           } else {
@@ -572,6 +669,7 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
             const step = Math.min(dist, 0.58 * safeDt);
             p.x += (dx / dist) * step;
             p.z += (dz / dist) * step;
+            p.y += ((p.wanderY ?? p.homeY ?? GROUND_Y) - p.y) * Math.min(1, safeDt * 8);
             const desiredYaw = Math.atan2(dx, dz);
             p.yaw += shortestAngleDiff(p.yaw, desiredYaw) * Math.min(1, safeDt * 10);
           }
@@ -644,12 +742,13 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
               p.soarElapsed = 0;
               playClip(p, 'Glide', 0.28, 1.0);
             } else {
+              const orbit = getOrbitCenter(activeLocationId);
               p.state = 'perched';
               p.x = p.destX;
               p.y = p.destY;
               p.z = p.destZ;
               p.perchTimer = PERCH_MIN_SEC + Math.random() * (PERCH_MAX_SEC - PERCH_MIN_SEC);
-              p.yaw = Math.atan2(-p.x, 4.0 - p.z);
+              p.yaw = Math.atan2(orbit.x - p.x, orbit.z - p.z);
               p.bank = 0;
               p.root.position.set(p.x, p.y, p.z);
               p.root.rotation.set(0, p.yaw, 0);
@@ -658,8 +757,9 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
           } else {
             p.state = 'pecking';
             p.x = p.destX;
-            p.y = GROUND_Y;
+            p.y = p.destY;
             p.z = p.destZ;
+            p.wanderY = p.destY;
             p.targetYaw = p.yaw;
             p.bank = 0;
             p.peckTimer = 0.4 + Math.random() * 0.9;
@@ -676,8 +776,9 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
         const angularSpeed = (0.46 + (i % 3) * 0.06) * p.orbitDir;
         p.orbitAngle += angularSpeed * safeDt;
 
-        const orbitCx = activeLocationId === 'pagoeta-plaza' ? -1.0 : -1.5;
-        const orbitCz = activeLocationId === 'pagoeta-plaza' ? 4.5 : 1.5;
+        const orbit = getOrbitCenter(activeLocationId);
+        const orbitCx = orbit.x;
+        const orbitCz = orbit.z;
         const nextX = orbitCx + Math.cos(p.orbitAngle) * p.orbitRadius;
         const nextZ = orbitCz + Math.sin(p.orbitAngle) * p.orbitRadius;
         const nextY = p.orbitHeight + Math.sin(p.soarElapsed * 1.15 + i) * 0.85;
@@ -754,16 +855,17 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
     pigeons.length = 0;
   }
 
-  let activeLocationId = 'iparragirre-plaza';
-
   function applyLocationSpotsToFlock(sceneId) {
-    const spots = sceneId === 'pagoeta-plaza' ? PIGEON_SPOTS_PAGOETA : PIGEON_SPOTS_IPARRAGIRRE;
-    const orbitCx = sceneId === 'pagoeta-plaza' ? -1.0 : -1.5;
-    const orbitCz = sceneId === 'pagoeta-plaza' ? 4.5 : 1.5;
+    const spots = PIGEON_SPOTS_BY_SCENE[sceneId] || PIGEON_SPOTS_IPARRAGIRRE;
+    const orbit = getOrbitCenter(sceneId);
+    const orbitCx = orbit.x;
+    const orbitCz = orbit.z;
     for (let i = 0; i < pigeons.length; i++) {
       const p = pigeons[i];
       const sp = spots[i % spots.length];
+      const resolvedY = sampleGroundY(sp.homeX, sp.homeZ, sp.homeY ?? GROUND_Y);
       p.homeX = sp.homeX;
+      p.homeY = resolvedY;
       p.homeZ = sp.homeZ;
       p.perchX = sp.perchX;
       p.perchY = sp.perchY;
@@ -772,10 +874,13 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
       p.isPeckingBurst = false;
       p.pendingSpookDelay = -1;
       p.wanderX = sp.homeX;
+      p.wanderY = resolvedY;
       p.wanderZ = sp.homeZ;
       p.startX = sp.homeX;
+      p.startY = resolvedY;
       p.startZ = sp.homeZ;
       p.destX = sp.homeX;
+      p.destY = resolvedY;
       p.destZ = sp.homeZ;
       p.wanderTimer = 1.4 + (i % 5) * 0.7;
       if (i === 7 || i === 10) {
@@ -788,7 +893,7 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
       } else {
         p.state = 'pecking';
         p.x = sp.homeX;
-        p.y = GROUND_Y;
+        p.y = resolvedY;
         p.z = sp.homeZ;
         p.yaw = ((i * 2.17) % TAU) - Math.PI;
         p.root.position.set(p.x, p.y, p.z);
@@ -798,8 +903,12 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
     }
   }
 
-  function setLocationPreset(sceneId) {
+  function setLocationPreset(sceneId, root = null) {
     activeLocationId = sceneId || 'iparragirre-plaza';
+    if (root) {
+      activeRoot = root;
+    }
+    refreshGroundMeshes(activeLocationId, activeRoot);
     if (loaded && pigeons.length > 0) {
       applyLocationSpotsToFlock(activeLocationId);
     }

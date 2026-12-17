@@ -3,83 +3,254 @@ import { isMobileDevice } from '../utils/device.js';
 import '../ui/tokens.css';
 import './infoPoints.css';
 
-const LANDMARKS = [
-  {
-    id: 'monumento',
-    index: '01',
-    title: 'Iparragirreren Monumentua',
-    shortTitle: 'Iparragirre',
-    tabLabel: 'Iparragirre',
-    eyebrow: 'Kultura Ondarea · Urretxu',
-    subtitle: 'José María Iparragirre Balerdi euskal bardoaren omenezko estatua',
-    position: [-1.2, 1.55, -1.65],
-    triggerRadius: 5.4,
-    color: '#c6a474',
-    facts: [
-      { label: 'Urtea', value: '1890' },
-      { label: 'Protagonista', value: 'J. M. Iparragirre' },
-      { label: 'Altuera', value: '~6 m' },
-    ],
-    paragraphs: [
-      'Plaza honen bihotzean dago José María Iparragirre Balerdi (Urretxu, 1820–1881) euskal bardo ospetsuaren omenezko monumentua. Bere gitarra eskuan duela, «Gernikako Arbola» ereserki unibertsalaren eta euskal kantagintza tradizionalaren hainbat harribitxiren egilea gogoratzen du.',
-      'Francisco Font eskultoreak landutako brontzezko estatua 1890eko irailaren 28an inauguratu zen, herriaren eta euskal kulturaren omenaldi gisa. Harrizko idulki dotore baten gainean altxatuta, Urretxuren eta Euskal Herriaren nortasunaren ikur kuttunena bihurtu da.',
-    ],
-    highlightTitle: 'Xehetasun artistikoa',
-    highlightText:
-      'Bardoa zutik ageri da, gitarra aldean eta begirada herriari zuzenduta, bere bertso eta doinuekin askatasuna eta euskaltzaletasuna zabaldu zituenaren oroigarri.',
-    emblem: 'monumento',
-  },
-  {
-    id: 'iglesia',
-    index: '02',
-    title: 'San Martin de Tours Eliza',
-    shortTitle: 'San Martin Eliza',
-    tabLabel: 'Eliza',
-    eyebrow: 'Arkitektura Historikoa · Urretxu',
-    subtitle: 'XVI. mendeko parrokia-eliza monumentala, gotiko eta errenazentista estiloen artekoa',
-    position: [-9.0, 1.55, -9.8],
-    triggerRadius: 6.5,
-    color: '#c8553d',
-    facts: [
-      { label: 'Garaia', value: 'XVI. mendea' },
-      { label: 'Estiloa', value: 'Gotiko-errenazentista' },
-      { label: 'Altuera', value: '15 m' },
-    ],
-    paragraphs: [
-      'San Martin de Tours parrokia-eliza XVI. mendean eraiki zen, euskal gotiko berantiarraren eta Errenazimentuaren arteko trantsizio-estilo bikainean. Bere harlanduzko fatxada sendoak, kanpandorre lirainak eta atari dotoreak izaera paregabea ematen diote Iparragirre plazako ipar-mendebaldeko bazterrari.',
-      'Barrualdean egurrezko estalki historiko ikusgarria eta zutabe lerdenak nabarmentzen dira, garaiko zurgintza eta hargintza maisulanak agerian utziz. Mendeetan zehar, tenplua Urretxuko elizkizunen, topaketen eta bizitza sozial zein kulturalaren ardatz nagusia izan da.',
-    ],
-    highlightTitle: 'Arkitektura-ezaugarria',
-    highlightText:
-      'Euskal Herriko areto-elizen eredu nabarmena da, kareharrizko horma sendoak eta itsasontzi baten kroskoaren itxurako zurezko ganga berezia uztartzen dituena.',
-    emblem: 'iglesia',
-  },
-  {
-    id: 'ayuntamiento',
-    index: '03',
-    title: 'Urretxuko Udaletxea',
-    shortTitle: 'Udaletxea',
-    tabLabel: 'Udaletxea',
-    eyebrow: 'Jauregi Zibila · Urretxu',
-    subtitle: 'Corral-Ipeñarrieta jauregi historikoan kokatutako herriko etxea',
-    position: [9.8, 1.55, 2.0],
-    triggerRadius: 6.2,
-    color: '#d8b88e',
-    facts: [
-      { label: 'Eraikina', value: 'Corral-Ipeñarrieta jauregia' },
-      { label: 'Garaia', value: 'XVII. mendea' },
-      { label: 'Estiloa', value: 'Barroko klasikoa' },
-    ],
-    paragraphs: [
-      'Urretxuko Udaletxea XVII. mendeko Corral-Ipeñarrieta jauregi barroko ederrean dago kokatuta, Iparragirre plazaren ekialdeko aldea dotoreziaz jantziz. Bere beheko solairuko harlanduzko arkupeak babesleku eta bilgune biziak dira herritarrentzat.',
-      'Fatxada nagusian harriz landutako armarri noblea, burdin forjatuzko balkoi finak eta urte osoan zehar kolorea ematen dioten loradun balkoiak nabarmentzen dira. Euskal arkitektura zibil barrokoaren adibide bikaina da, gaur egun herriko administrazioaren egoitza.',
-    ],
-    highlightTitle: 'Ondare-xehetasuna',
-    highlightText:
-      'Simetria orekatua, kareharrizko harlandu landua eta hegalkin zabaleko egurrezko teilatu-hegala dira Gipuzkoako jauregi-etxe honen ezaugarri bereizgarrienak.',
-    emblem: 'ayuntamiento',
-  },
-];
+const SCENE_FOOTER_LABELS = {
+  'iparragirre-plaza': 'Urretxu · Iparragirre Plaza',
+  'pagoeta-plaza': 'Urretxu · Pagoeta Plaza',
+  'gernikako-arbola-plaza': 'Urretxu · Gernikako Arbola Plaza',
+};
+
+const LANDMARKS_BY_SCENE = {
+  'iparragirre-plaza': [
+    {
+      id: 'monumento',
+      index: '01',
+      title: 'Iparragirreren Monumentua',
+      shortTitle: 'Iparragirre',
+      tabLabel: 'Iparragirre',
+      eyebrow: 'Kultura Ondarea · Urretxu',
+      subtitle: 'José María Iparragirre Balerdi euskal bardoaren omenezko estatua',
+      position: [-1.2, 1.55, -1.65],
+      groundY: 0.0,
+      triggerRadius: 5.4,
+      color: '#c6a474',
+      facts: [
+        { label: 'Urtea', value: '1890' },
+        { label: 'Protagonista', value: 'J. M. Iparragirre' },
+        { label: 'Altuera', value: '~6 m' },
+      ],
+      paragraphs: [
+        'Plaza honen bihotzean dago José María Iparragirre Balerdi (Urretxu, 1820–1881) euskal bardo ospetsuaren omenezko monumentua. Bere gitarra eskuan duela, «Gernikako Arbola» ereserki unibertsalaren eta euskal kantagintza tradizionalaren hainbat harribitxiren egilea gogoratzen du.',
+        'Francisco Font eskultoreak landutako brontzezko estatua 1890eko irailaren 28an inauguratu zen, herriaren eta euskal kulturaren omenaldi gisa. Harrizko idulki dotore baten gainean altxatuta, Urretxuren eta Euskal Herriaren nortasunaren ikur kuttunena bihurtu da.',
+      ],
+      highlightTitle: 'Xehetasun artistikoa',
+      highlightText:
+        'Bardoa zutik ageri da, gitarra aldean eta begirada herriari zuzenduta, bere bertso eta doinuekin askatasuna eta euskaltzaletasuna zabaldu zituenaren oroigarri.',
+      emblem: 'monumento',
+    },
+    {
+      id: 'iglesia',
+      index: '02',
+      title: 'San Martin de Tours Eliza',
+      shortTitle: 'San Martin Eliza',
+      tabLabel: 'Eliza',
+      eyebrow: 'Arkitektura Historikoa · Urretxu',
+      subtitle: 'XVI. mendeko parrokia-eliza monumentala, gotiko eta errenazentista estiloen artekoa',
+      position: [-9.0, 1.55, -9.8],
+      groundY: 0.0,
+      triggerRadius: 6.5,
+      color: '#c8553d',
+      facts: [
+        { label: 'Garaia', value: 'XVI. mendea' },
+        { label: 'Estiloa', value: 'Gotiko-errenazentista' },
+        { label: 'Altuera', value: '15 m' },
+      ],
+      paragraphs: [
+        'San Martin de Tours parrokia-eliza XVI. mendean eraiki zen, euskal gotiko berantiarraren eta Errenazimentuaren arteko trantsizio-estilo bikainean. Bere harlanduzko fatxada sendoak, kanpandorre lirainak eta atari dotoreak izaera paregabea ematen diote Iparragirre plazako ipar-mendebaldeko bazterrari.',
+        'Barrualdean egurrezko estalki historiko ikusgarria eta zutabe lerdenak nabarmentzen dira, garaiko zurgintza eta hargintza maisulanak agerian utziz. Mendeetan zehar, tenplua Urretxuko elizkizunen, topaketen eta bizitza sozial zein kulturalaren ardatz nagusia izan da.',
+      ],
+      highlightTitle: 'Arkitektura-ezaugarria',
+      highlightText:
+        'Euskal Herriko areto-elizen eredu nabarmena da, kareharrizko horma sendoak eta itsasontzi baten kroskoaren itxurako zurezko ganga berezia uztartzen dituena.',
+      emblem: 'iglesia',
+    },
+    {
+      id: 'ayuntamiento',
+      index: '03',
+      title: 'Urretxuko Udaletxea',
+      shortTitle: 'Udaletxea',
+      tabLabel: 'Udaletxea',
+      eyebrow: 'Jauregi Zibila · Urretxu',
+      subtitle: 'Corral-Ipeñarrieta jauregi historikoan kokatutako herriko etxea',
+      position: [9.8, 1.55, 2.0],
+      groundY: 0.0,
+      triggerRadius: 6.2,
+      color: '#d8b88e',
+      facts: [
+        { label: 'Eraikina', value: 'Corral-Ipeñarrieta jauregia' },
+        { label: 'Garaia', value: 'XVII. mendea' },
+        { label: 'Estiloa', value: 'Barroko klasikoa' },
+      ],
+      paragraphs: [
+        'Urretxuko Udaletxea XVII. mendeko Corral-Ipeñarrieta jauregi barroko ederrean dago kokatuta, Iparragirre plazaren ekialdeko aldea dotoreziaz jantziz. Bere beheko solairuko harlanduzko arkupeak babesleku eta bilgune biziak dira herritarrentzat.',
+        'Fatxada nagusian harriz landutako armarri noblea, burdin forjatuzko balkoi finak eta urte osoan zehar kolorea ematen dioten loradun balkoiak nabarmentzen dira. Euskal arkitektura zibil barrokoaren adibide bikaina da, gaur egun herriko administrazioaren egoitza.',
+      ],
+      highlightTitle: 'Ondare-xehetasuna',
+      highlightText:
+        'Simetria orekatua, kareharrizko harlandu landua eta hegalkin zabaleko egurrezko teilatu-hegala dira Gipuzkoako jauregi-etxe honen ezaugarri bereizgarrienak.',
+      emblem: 'ayuntamiento',
+    },
+  ],
+  'pagoeta-plaza': [
+    {
+      id: 'pagoeta-gunea',
+      index: '01',
+      title: 'Pagoeta Gunea',
+      shortTitle: 'Pagoeta Gunea',
+      tabLabel: 'Pagoeta Gunea',
+      eyebrow: 'Kultura eta Ondarea · Urretxu',
+      subtitle: 'Pasiotarren eliza zaharretik komunitatearentzako kultur gune berritura',
+      position: [0.0, 1.55, 3.2],
+      groundY: 0.0,
+      triggerRadius: 5.8,
+      color: '#c8553d',
+      facts: [
+        { label: 'Eraikina', value: 'Pasiotarren eliza' },
+        { label: 'Funtzioa', value: 'Kultur eta gizarte gunea' },
+        { label: 'Kanpandorrea', value: '~28 m' },
+      ],
+      paragraphs: [
+        'Pagoeta plazako irudi adierazgarriena Pasiotarren eliza eta komentu zaharrak osatzen duen multzo monumentala da. Bere dorre garaia, horma-bular sendoak eta fatxadako beirate bertikalak Urretxuko auzo honetako erreferentzia bisual nagusia dira.',
+        'Gaur egun Pagoeta Gunea izenarekin bizitza berria hartu du eraikinak, kultura-jarduerak, topaketak eta auzotarrentzako ekimen komunitarioak hartzen dituen elkargune ireki gisa.',
+      ],
+      highlightTitle: 'Arkitektura-ezaugarria',
+      highlightText:
+        'Sarrera-atariaren gainean ageri diren hiru bao zorrotzek, harlanduzko dorre oktagonalak eta gurutzeak silueta berezia ematen diote plazari.',
+      emblem: 'iglesia',
+    },
+    {
+      id: 'ikastola',
+      index: '02',
+      title: 'Urretxu-Zumarraga Ikastola',
+      shortTitle: 'Ikastola',
+      tabLabel: 'Ikastola',
+      eyebrow: 'Euskal Hezkuntza · Urretxu',
+      subtitle: 'Urretxu eta Zumarragako euskal hezkuntzaren eta komunitatearen egoitza historikoa',
+      position: [-14.2, 1.55, -4.2],
+      groundY: 0.0,
+      triggerRadius: 6.0,
+      color: '#c23b75',
+      facts: [
+        { label: 'Sorrera', value: '1966' },
+        { label: 'Izaera', value: 'Kooperatiba · Ikastola' },
+        { label: 'Eremua', value: 'Urretxu - Zumarraga' },
+      ],
+      paragraphs: [
+        'Mendebaldeko hegalean Urretxu-Zumarraga Ikastolaren eraikina eta bere harrizko harmailadia daude kokatuta. Belaunaldiz belaunaldi, Urola Garaiko ikasle eta familien eguneroko bizitzaren eta euskarazko irakaskuntzaren motorra izan da.',
+        'Plazara ematen duen terrazak eta errotulu nagusiak ikastetxearen eta auzoko zabalgune irekiaren arteko lotura zuzena sortzen dute eskola-orduetan zein jai-egunetan.',
+      ],
+      highlightTitle: 'Komunitate-lotura',
+      highlightText:
+        'Herritarren auzolanean sortua eta euskal kulturan errotua, gaur egun ere Pagoeta plazako mugimendu eta bizitasunaren zutabe nagusietako bat da.',
+      emblem: 'ikastola',
+    },
+    {
+      id: 'aspace-murala',
+      index: '03',
+      title: 'ASPACE & UDA TXO Murala',
+      shortTitle: 'ASPACE & Murala',
+      tabLabel: 'ASPACE',
+      eyebrow: 'Inklusioa eta Artea · Urretxu',
+      subtitle: 'ASPACE Gipuzkoa egoitza eta 2025eko «UDA TXO» horma-irudi komunitarioa',
+      position: [18.2, 1.55, -2.5],
+      groundY: 0.0,
+      triggerRadius: 6.2,
+      color: '#de4e3d',
+      facts: [
+        { label: 'Zentroa', value: 'ASPACE Gipuzkoa' },
+        { label: 'Horma-irudia', value: 'UDA TXO · 2025' },
+        { label: 'Kokapena', value: 'Ekialdeko hegala' },
+      ],
+      paragraphs: [
+        'Plazaren ekialdean ASPACE Gipuzkoaren egoitza dago, garun-paralisia duten pertsonen eta haien familien arreta, autonomia eta gizarteratzea sustatzen duen erakunde erreferentea eskualdean.',
+        'Bere ondoan luzatzen den horman «UDA TXO 2025» mural koloretsua nabarmentzen da: arte urbanoa, inklusioa eta auzoaren identitate partekatua uztartzen dituen artelan bizia.',
+      ],
+      highlightTitle: 'Muralaren esanahia',
+      highlightText:
+        'Kolore biziek eta trazu irekiek aniztasunaren ospakizuna eta auzokideen arteko elkarbizitza beroa islatzen dituzte plazako pasealeku osoan zehar.',
+      emblem: 'mural',
+    },
+  ],
+  'gernikako-arbola-plaza': [
+    {
+      id: 'gernikako-gradas',
+      index: '01',
+      title: 'Harmailadia & Igogailua',
+      shortTitle: 'Harmailadia',
+      tabLabel: 'Harmailadia',
+      eyebrow: 'Hirigintza eta Topagunea · Urretxu',
+      subtitle: 'Bederatzi mailako harmailadia, igogailu panoramikoa eta Labeagako lotura',
+      position: [-2.2, 1.55, -1.2],
+      groundY: 0.0,
+      triggerRadius: 5.8,
+      color: '#c6a474',
+      facts: [
+        { label: 'Mailak', value: '9 harmaila' },
+        { label: 'Lotura', value: 'Labeaga kalea' },
+        { label: 'Irisgarritasuna', value: 'Igogailu panoramikoa' },
+      ],
+      paragraphs: [
+        'Bederatzi mailako harmailadi zabalak Gernikako Arbola plaza beheko zabalgunetik Labeaga kaleko goiko pasealekuarekin lotzen du. Urte osoan zehar herritarrentzako topagune, esertoki eta agertoki naturala da kontzertu, jaialdi eta ekitaldietan.',
+        'Alboan altxatzen den beirazko igogailu panoramikoak bi mailen arteko irisgarritasun unibertsala bermatzen du, neguan gabonetako argiztapenarekin eta argizko zuhaitzarekin giro berezia sortuz.',
+      ],
+      highlightTitle: 'Hirigintza-diseinua',
+      highlightText:
+        'Granitozko bastioi-hegalak, zurezko harmaila jarraituek eta beirazko barandak plaza ireki baina babestua osatzen dute herriaren bihotzean.',
+      emblem: 'gradas',
+    },
+    {
+      id: 'gernikako-soportales',
+      index: '02',
+      title: 'Arkupeak & Eroski City',
+      shortTitle: 'Arkupeak',
+      tabLabel: 'Arkupeak',
+      eyebrow: 'Tokiko Merkataritza · Urretxu',
+      subtitle: 'Bost arkupeetako saltokiak (Polita, MIA, Euskal Ogia, Farmazia) eta Eroski City',
+      position: [-6.8, 1.55, 8.8],
+      groundY: 0.0,
+      triggerRadius: 6.0,
+      color: '#c8553d',
+      facts: [
+        { label: 'Arkupeak', value: '5 arku komertzial' },
+        { label: 'Saltokiak', value: 'Polita, MIA, Euskal Ogia, Farmazia' },
+        { label: 'Supermerkatua', value: 'Eroski City' },
+      ],
+      paragraphs: [
+        'Plazaren hegoaldeko eta mendebaldeko fronteek Urretxuko merkataritza-ehun biziena biltzen dute: bost arkupeetan kokatutako Polita, MIA, Euskal Ogia eta Farmazia, baita Eroski City supermerkatua ere.',
+        'Arkupe estaliek egun euritsuetan ere kale-bizitza, erosketak eta kafetegietako solasaldiak mantentzeko aukera paregabea eskaintzen diete bizilagunei.',
+      ],
+      highlightTitle: 'Bizitza komertziala',
+      highlightText:
+        'Betiko dendek, okindegiko terrazak eta fatxadako adreilu gorrixkak auzo-giro hurbila eta etxekoa ematen diote Gernikako Arbola plazari.',
+      emblem: 'ayuntamiento',
+    },
+    {
+      id: 'gernikako-ikurrina',
+      index: '03',
+      title: 'Ikurriña & Lorategia',
+      shortTitle: 'Ikurriña',
+      tabLabel: 'Ikurriña',
+      eyebrow: 'Ikurra eta Atsedengunea · Urretxu',
+      subtitle: 'Iparragirreren «Gernikako Arbola» ereserkiari izena zor dion plaza eta bere Ikurriña',
+      position: [12.4, 1.55, 5.2],
+      groundY: 0.0,
+      triggerRadius: 5.8,
+      color: '#2e8b57',
+      facts: [
+        { label: 'Izena', value: 'Gernikako Arbola' },
+        { label: 'Ikurra', value: 'Masta eta Ikurriña' },
+        { label: 'Eremua', value: 'Lorategia & bankua' },
+      ],
+      paragraphs: [
+        'Plazaren izenak José María Iparragirre urretxuarraren ereserki ospetsuenari egiten dio ohore. Ekialdeko lorategiaren ertzean altxatzen den masta garaiak Ikurriña darama haizean, plazaren irudi ezagunenetako bat osatuz.',
+        'Zuhaitz topiarioen, eserlekuaren eta beirazko eskaileraren ondoan, gune lasai honek ikuspegi zabala eskaintzen du plaza osoaren eta inguruko fatxaden gainetik.',
+      ],
+      highlightTitle: 'Memoriaren ikurra',
+      highlightText:
+        'Eguneroko pasealekuak eta herriko ospakizun nagusiak elkartzen dira hemen, Iparragirreren ondare musikalaren oroimen biziarekin bat eginez.',
+      emblem: 'ikurrina',
+    },
+  ],
+};
 
 // Restrained museum-grade architectural calibration per lighting preset
 const TIME_PROFILES = {
@@ -120,6 +291,10 @@ const EMBLEM_SVGS = {
   monumento: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M7 21h10M10 18v-3.5M14 18v-3.5"/><circle cx="12" cy="6.2" r="2.2"/><path d="M9.5 14.5 10 9.6a2 2 0 0 1 2-1.6h0a2 2 0 0 1 2 1.6l.5 4.9"/><path d="m14.2 10.6 3.3-2.6M16.8 6.5l1.4 1.4"/><circle cx="15.8" cy="11.2" r="1.4"/></svg>`,
   iglesia: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5v4M10.2 4.5h3.6"/><path d="M8.5 9.5 12 6.5l3.5 3v11.5h-7V9.5Z"/><path d="M4 21v-7.5L8.5 11M20 21v-7.5L15.5 11"/><path d="M10.5 21v-3.5a1.5 1.5 0 0 1 3 0V21"/><circle cx="12" cy="11.8" r="1.1"/></svg>`,
   ayuntamiento: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 12 4l9 4.5"/><path d="M4.5 8.5V20h15V8.5"/><path d="M3 20h18"/><path d="M8 20v-4.2a1.8 1.8 0 0 1 3.6 0V20M12.4 20v-4.2a1.8 1.8 0 0 1 3.6 0V20"/><rect x="8" y="10.2" width="8" height="2.4" rx="0.6"/></svg>`,
+  ikastola: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 9.5 12 5l9.5 4.5L12 14 2.5 9.5Z"/><path d="M6.5 11.4v4.8c0 1.6 2.5 2.8 5.5 2.8s5.5-1.2 5.5-2.8v-4.8"/><path d="M20 10.5v5.5"/></svg>`,
+  mural: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15.5-4.5-4.5L7 19.5"/><path d="m3 16 3.5-3 3 3"/></svg>`,
+  gradas: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19h4v-3.5h4V12h4V8.5h4V5h2"/><path d="M3 19h18"/><path d="M18.5 19v-7.5"/></svg>`,
+  ikurrina: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5v17"/><rect x="5" y="4.5" width="14" height="9" rx="1"/><path d="M12 4.5v9M5 9h14"/><path d="m5 4.5 14 9M19 4.5 5 13.5"/></svg>`,
 };
 
 const UI_ICONS = {
@@ -284,7 +459,7 @@ function buildArchitecturalMarker3D(landmark, phaseOffset, isMobile) {
 
   const root = new THREE.Group();
   root.name = `poi-beacon-${landmark.id}`;
-  root.position.set(landmark.position[0], 0, landmark.position[2]);
+  root.position.set(landmark.position[0], landmark.groundY ?? 0, landmark.position[2]);
 
   const disposables = {
     geometries: [],
@@ -507,7 +682,10 @@ export function createInfoPoints({
   let elapsed = 0;
   let timeMode = 'day';
   let modalOpen = false;
-  let currentModalId = LANDMARKS[0].id;
+  let hidden = false;
+  let activeSceneId = 'iparragirre-plaza';
+  let activeLandmarks = LANDMARKS_BY_SCENE[activeSceneId] || [];
+  let currentModalId = activeLandmarks[0]?.id || null;
   let activePointId = null;
 
   // Preallocated scratch structures — zero per-frame allocations in update()
@@ -525,11 +703,31 @@ export function createInfoPoints({
   beaconsRoot.name = 'poi-beacons-root';
   beaconsRoot.userData.noCollision = true;
 
-  const beacons = LANDMARKS.map((lm, idx) => {
-    const marker = buildArchitecturalMarker3D(lm, idx * 2.1, isMobile);
-    beaconsRoot.add(marker.root);
-    return marker;
-  });
+  const beaconsByScene = new Map();
+  let beacons = [];
+
+  function ensureSceneBeacons(sceneId) {
+    if (beaconsByScene.has(sceneId)) return beaconsByScene.get(sceneId);
+    const list = LANDMARKS_BY_SCENE[sceneId];
+    if (!Array.isArray(list) || list.length === 0) return null;
+
+    const sceneGroup = new THREE.Group();
+    sceneGroup.name = `poi-beacons-${sceneId}`;
+    sceneGroup.userData.noCollision = true;
+
+    const created = list.map((lm, idx) => {
+      const marker = buildArchitecturalMarker3D(lm, idx * 2.1, isMobile);
+      sceneGroup.add(marker.root);
+      return marker;
+    });
+
+    markNoCollision(sceneGroup);
+    beaconsRoot.add(sceneGroup);
+
+    const entry = { group: sceneGroup, beacons: created };
+    beaconsByScene.set(sceneId, entry);
+    return entry;
+  }
 
   markNoCollision(beaconsRoot);
   scene.add(beaconsRoot);
@@ -569,21 +767,7 @@ export function createInfoPoints({
         <div class="poi-sheet-handle" aria-hidden="true"></div>
 
         <div class="poi-modal-topbar">
-          <div class="poi-tabs" role="tablist" aria-label="Interesguneak hautatu" data-poi="tabs">
-            ${LANDMARKS.map(
-              (lm) => `
-              <button
-                type="button"
-                role="tab"
-                class="poi-tab-btn"
-                data-poi-tab="${lm.id}"
-                aria-selected="false"
-              >
-                <span class="poi-tab-index" aria-hidden="true">${lm.index}</span>
-                <span>${lm.tabLabel}</span>
-              </button>`
-            ).join('')}
-          </div>
+          <div class="poi-tabs" role="tablist" aria-label="Interesguneak hautatu" data-poi="tabs"></div>
 
           <button
             type="button"
@@ -640,7 +824,8 @@ export function createInfoPoints({
   const backdropEl = uiRoot.querySelector('[data-poi="backdrop"]');
   const modalEl = uiRoot.querySelector('[data-poi="modal"]');
   const scrollEl = uiRoot.querySelector('[data-poi="scroll"]');
-  const tabButtons = Array.from(uiRoot.querySelectorAll('[data-poi-tab]'));
+  const tabsEl = uiRoot.querySelector('[data-poi="tabs"]');
+  let tabButtons = [];
   const closeIconBtn = uiRoot.querySelector('[data-poi="close-icon"]');
   const closeBtn = uiRoot.querySelector('[data-poi="close-btn"]');
   const emblemEl = uiRoot.querySelector('[data-poi="emblem"]');
@@ -654,6 +839,30 @@ export function createInfoPoints({
   const distancePillEl = uiRoot.querySelector('[data-poi="distance-pill"]');
   const distanceTextEl = uiRoot.querySelector('[data-poi="distance-text"]');
 
+  function renderTabs(landmarks) {
+    if (!landmarks || landmarks.length === 0) {
+      tabsEl.innerHTML = '';
+      tabButtons = [];
+      return;
+    }
+    tabsEl.innerHTML = landmarks
+      .map(
+        (lm) => `
+          <button
+            type="button"
+            role="tab"
+            class="poi-tab-btn"
+            data-poi-tab="${lm.id}"
+            aria-selected="false"
+          >
+            <span class="poi-tab-index" aria-hidden="true">${lm.index}</span>
+            <span>${lm.tabLabel}</span>
+          </button>`
+      )
+      .join('');
+    tabButtons = Array.from(tabsEl.querySelectorAll('[data-poi-tab]'));
+  }
+
   // Prevent canvas click/drag/pointer-lock propagation (with passive wheel & touchstart)
   stopInteractionEvents(promptEl);
   stopInteractionEvents(backdropEl);
@@ -663,8 +872,8 @@ export function createInfoPoints({
   // 3. UI RENDERING & STATE SYNCHRONIZATION
   // =========================================================
   function getLandmarkById(id) {
-    for (let i = 0; i < LANDMARKS.length; i += 1) {
-      if (LANDMARKS[i].id === id) return LANDMARKS[i];
+    for (let i = 0; i < activeLandmarks.length; i += 1) {
+      if (activeLandmarks[i].id === id) return activeLandmarks[i];
     }
     return null;
   }
@@ -675,7 +884,7 @@ export function createInfoPoints({
     if (!lm) return;
 
     let nextNear = false;
-    let nextLabel = 'Urretxu · Iparragirre Plaza';
+    let nextLabel = SCENE_FOOTER_LABELS[activeSceneId] || 'Urretxu';
 
     if (hasLastPlayerPos) {
       const dx = _lastPlayerPos.x - lm.position[0];
@@ -796,15 +1005,15 @@ export function createInfoPoints({
     openActivePoint();
   });
 
-  for (const btn of tabButtons) {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const targetId = btn.dataset.poiTab;
-      if (targetId) {
-        openById(targetId);
-      }
-    });
-  }
+  tabsEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-poi-tab]');
+    if (!btn) return;
+    e.stopPropagation();
+    const targetId = btn.dataset.poiTab;
+    if (targetId) {
+      openById(targetId);
+    }
+  });
 
   closeIconBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -832,7 +1041,7 @@ export function createInfoPoints({
         e.preventDefault();
         e.stopPropagation();
         closeModal();
-      } else if (activePointId !== null) {
+      } else if (!hidden && beacons.length > 0 && activePointId !== null) {
         e.preventDefault();
         e.stopPropagation();
         openActivePoint();
@@ -849,8 +1058,42 @@ export function createInfoPoints({
 
   window.addEventListener('keydown', onKeyDown, true);
 
-  // Render default landmark content once so DOM is populated
-  renderModalContent(LANDMARKS[0]);
+  function setLocationPreset(sceneId) {
+    if (modalOpen) {
+      closeModal();
+    }
+    if (activePointId !== null) {
+      activePointId = null;
+      syncPromptVisibility();
+      if (typeof onProximityChange === 'function') {
+        onProximityChange(null);
+      }
+    }
+
+    activeSceneId = sceneId || 'iparragirre-plaza';
+    for (const entry of beaconsByScene.values()) {
+      entry.group.visible = false;
+    }
+
+    const list = LANDMARKS_BY_SCENE[activeSceneId];
+    if (Array.isArray(list) && list.length > 0) {
+      activeLandmarks = list;
+      const entry = ensureSceneBeacons(activeSceneId);
+      entry.group.visible = true;
+      beacons = entry.beacons;
+      renderTabs(activeLandmarks);
+      renderModalContent(activeLandmarks[0]);
+    } else {
+      activeLandmarks = [];
+      beacons = [];
+      renderTabs([]);
+    }
+
+    beaconsRoot.visible = !hidden && beacons.length > 0;
+    uiRoot.style.display = hidden || beacons.length === 0 ? 'none' : '';
+  }
+
+  setLocationPreset('iparragirre-plaza');
 
   // =========================================================
   // 5. PER-FRAME UPDATE & TIME-OF-DAY ADAPTATION (ZERO-ALLOC)
@@ -862,7 +1105,7 @@ export function createInfoPoints({
   }
 
   function update(dt, playerState) {
-    if (disposed) return;
+    if (disposed || hidden || beacons.length === 0) return;
 
     const safeDt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0.016;
     elapsed += safeDt;
@@ -891,14 +1134,18 @@ export function createInfoPoints({
       const lm = b.landmark;
 
       let dist = Infinity;
+      let verticalOk = true;
       if (hasPlayer) {
         const dx = playerState.x - lm.position[0];
         const dz = playerState.z - lm.position[2];
         dist = Math.hypot(dx, dz);
+        if (Number.isFinite(playerState.y)) {
+          verticalOk = Math.abs(playerState.y - (lm.groundY ?? 0)) < 3.4;
+        }
       }
       b.lastDistance = dist;
 
-      const inRange = dist <= lm.triggerRadius;
+      const inRange = dist <= lm.triggerRadius && verticalOk;
       if (inRange && dist < _nearestTmp.distance) {
         foundNearest = true;
         _nearestTmp.id = lm.id;
@@ -1009,9 +1256,13 @@ export function createInfoPoints({
 
     window.removeEventListener('keydown', onKeyDown, true);
 
-    for (const b of beacons) {
-      b.dispose();
+    for (const entry of beaconsByScene.values()) {
+      for (const b of entry.beacons) {
+        b.dispose();
+      }
     }
+    beaconsByScene.clear();
+    beacons = [];
     scene.remove(beaconsRoot);
 
     if (uiRoot.parentNode) {
@@ -1022,15 +1273,21 @@ export function createInfoPoints({
     modalOpen = false;
   }
 
-  let hidden = false;
   function setHidden(flag) {
     hidden = Boolean(flag);
-    beaconsRoot.visible = !hidden;
+    beaconsRoot.visible = !hidden && beacons.length > 0;
     if (hidden) {
       closeModal();
+      if (activePointId !== null) {
+        activePointId = null;
+        syncPromptVisibility();
+        if (typeof onProximityChange === 'function') {
+          onProximityChange(null);
+        }
+      }
       uiRoot.style.display = 'none';
     } else {
-      uiRoot.style.display = '';
+      uiRoot.style.display = beacons.length > 0 ? '' : 'none';
     }
   }
 
@@ -1042,6 +1299,7 @@ export function createInfoPoints({
     openById,
     closeModal,
     setTimeOfDay,
+    setLocationPreset,
     setHidden,
     dispose,
   };

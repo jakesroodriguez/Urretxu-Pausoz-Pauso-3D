@@ -223,15 +223,20 @@ async function bootstrap() {
   }
 
   function applyLocationExtrasVisibility(sceneId) {
-    const isIparragirre = sceneId === 'iparragirre-plaza';
     const isCustomIsolated = sceneId === 'santa-barbara' || sceneId === 'gernikako-arbola-plaza';
+    const hasInfoPoints = sceneId !== 'santa-barbara';
+
+    if (voxelPigeons?.group) voxelPigeons.group.visible = true;
+    voxelPigeons?.setLocationPreset?.(sceneId, loadedRoot);
+
+    infoPoints?.setLocationPreset?.(sceneId);
+    infoPoints?.setHidden?.(!hasInfoPoints);
+
     if (isCustomIsolated) {
       // Hide Iparragirre/Pagoeta-specific NPCs, pets & clutter so they don't clip into custom geometry
       voxelNpcs?.setHidden?.(true);
       if (plazaPets?.group) plazaPets.group.visible = false;
       if (plazaLivingDetails?.group) plazaLivingDetails.group.visible = false;
-      if (voxelPigeons?.group) voxelPigeons.group.visible = false;
-      infoPoints?.setHidden?.(true);
       return;
     }
     voxelNpcs?.setLocationPreset?.(sceneId);
@@ -242,9 +247,6 @@ async function bootstrap() {
     if (plazaPets?.group) plazaPets.group.visible = true;
     plazaLivingDetails?.setLocationPreset?.(sceneId);
     if (plazaLivingDetails?.group) plazaLivingDetails.group.visible = true;
-    if (voxelPigeons?.group) voxelPigeons.group.visible = true;
-    infoPoints?.setHidden?.(!isIparragirre);
-    voxelPigeons?.setLocationPreset?.(sceneId);
   }
 
   function applyTimeOfDay(mode, showNotification = true, immediate = false) {
@@ -1155,8 +1157,7 @@ async function bootstrap() {
         return;
       }
 
-      // Contextual Swiss bench prompt (`F · ESERI` / `ALTXATU`) — active in BOTH plazas
-      const isIparragirre = activeSceneId === 'iparragirre-plaza';
+      // Contextual Swiss bench prompt (`F · ESERI` / `ALTXATU`)
       const isSittingNow = Boolean(controller.getIsSitting?.());
       const nearBench = isSittingNow
         ? true
@@ -1167,7 +1168,7 @@ async function bootstrap() {
       voxelNpcs?.update(dt, frameContext);
       plazaLivingDetails?.update(dt, frameContext);
       plazaPets?.update(dt, frameContext);
-      if (isIparragirre) {
+      if (activeSceneId !== 'santa-barbara') {
         infoPoints?.update(dt, state);
       }
 
