@@ -92,6 +92,92 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
   const gax = GERNIKAKO_ARBOLA_POINT.x;
   const gay = GERNIKAKO_ARBOLA_POINT.y;
 
+  const MARKER_LAYOUTS = [
+    {
+      sceneId: 'gernikako-arbola-plaza',
+      regionId: 'labeaga',
+      label: 'GERNIKAKO ARBOLA',
+      ariaLabel: 'Gernikako Arbola Plaza — Sakatu 3D plazan sartzeko',
+      x: gax,
+      y: gay,
+      card: { x: 386, y: 104, w: 206, h: 52 },
+      anchor: { x: 492, y: 156 },
+      points: '492,156 492,208 472.2,271',
+    },
+    {
+      sceneId: 'santa-barbara',
+      regionId: 'santa-barbara',
+      label: 'SANTA BÁRBARA',
+      ariaLabel: 'Santa Bárbara — Sakatu 3D eremuan sartzeko',
+      x: sbx,
+      y: sby,
+      card: { x: 64, y: 166, w: 184, h: 52 },
+      anchor: { x: 248, y: 192 },
+      points: '248,192 296,192 367.5,317.7',
+    },
+    {
+      sceneId: 'pagoeta-plaza',
+      regionId: 'pagoeta',
+      label: 'PAGOETA PLAZA',
+      ariaLabel: 'Pagoeta Plaza — Sakatu 3D plazan sartzeko',
+      x: ppx,
+      y: ppy,
+      card: { x: 95, y: 508, w: 182, h: 52 },
+      anchor: { x: 185.3, y: 508 },
+      points: '185.3,508 185.3,414.8',
+    },
+    {
+      sceneId: 'iparragirre-plaza',
+      regionId: 'iparragirre',
+      label: 'IPARRAGIRRE PLAZA',
+      ariaLabel: 'Iparragirre Plaza — Sakatu 3D plazan sartzeko',
+      x: px,
+      y: py,
+      card: { x: 388, y: 508, w: 204, h: 52 },
+      anchor: { x: 510, y: 508 },
+      points: '510,508 510,407.1',
+    },
+  ];
+
+  const markersMarkup = MARKER_LAYOUTS.map(
+    (m) => `
+      <g
+        class="um-marker"
+        data-action="enter-plaza"
+        data-scene-id="${escapeHtml(m.sceneId)}"
+        data-region-id="${escapeHtml(m.regionId)}"
+        role="button"
+        tabindex="0"
+        aria-label="${escapeHtml(m.ariaLabel)}"
+      >
+        <!-- Crisp leader line with warm-paper casing + directional arrow pointing at the plaza pin -->
+        <polyline class="um-marker__leader-casing" points="${m.points}" />
+        <polyline class="um-marker__leader" points="${m.points}" marker-end="url(#um-leader-arrow)" />
+        <circle class="um-marker__anchor-dot" cx="${m.anchor.x}" cy="${m.anchor.y}" r="2.6" />
+
+        <!-- Target crosshair pin at exact plaza coordinates -->
+        <g transform="translate(${m.x}, ${m.y})">
+          <circle class="um-marker__hit" cx="0" cy="0" r="28" />
+          <circle class="um-marker__halo" cx="0" cy="0" r="14" />
+          <line class="um-marker__tick" x1="-19" y1="0" x2="-11" y2="0" />
+          <line class="um-marker__tick" x1="11" y1="0" x2="19" y2="0" />
+          <line class="um-marker__tick" x1="0" y1="-19" x2="0" y2="-11" />
+          <line class="um-marker__tick" x1="0" y1="11" x2="0" y2="19" />
+          <circle class="um-marker__core-outer" cx="0" cy="0" r="6.5" />
+          <circle class="um-marker__core-inner" cx="0" cy="0" r="2.6" />
+        </g>
+
+        <!-- Ultra-minimalist Swiss warm-paper editorial callout plate -->
+        <g class="um-marker__card">
+          <rect class="um-marker__plate" x="${m.card.x}" y="${m.card.y}" width="${m.card.w}" height="${m.card.h}" rx="4" />
+          <rect class="um-marker__accent" x="${m.card.x + 1.5}" y="${m.card.y + 9}" width="3" height="${m.card.h - 18}" rx="1.5" />
+          <text class="um-marker__label" x="${m.card.x + 14}" y="${m.card.y + 23}">${escapeHtml(m.label)}</text>
+          <text class="um-marker__sublabel" data-marker-status x="${m.card.x + 14}" y="${m.card.y + 40}">3D · SARTU ↗</text>
+        </g>
+      </g>
+    `
+  ).join('');
+
   root.classList.add('urretxu-map-root');
   root.innerHTML = `
     <section class="urretxu-map" aria-label="Urretxu — Mapa Editoriala" aria-hidden="true">
@@ -135,6 +221,18 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
               <clipPath id="urretxu-exact-boundary">
                 <path d="${URRETXU_OUTLINE_PATH}" />
               </clipPath>
+              <marker
+                id="um-leader-arrow"
+                viewBox="0 0 8 8"
+                refX="7"
+                refY="4"
+                markerWidth="7"
+                markerHeight="7"
+                orient="auto"
+                markerUnits="userSpaceOnUse"
+              >
+                <path d="M 0 1.2 L 7.2 4 L 0 6.8 L 1.8 4 Z" class="um-marker__arrowhead" />
+              </marker>
             </defs>
 
             <!-- Interlocking matte vector regions clipped to exact real Urretxu municipal outline -->
@@ -145,104 +243,7 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
             <!-- Clean outer perimeter hairline -->
             <path class="um-outline" d="${URRETXU_OUTLINE_PATH}" />
 
-            <!-- Ultra-minimalist architectural marker for Iparragirre Plaza -->
-            <g
-              class="um-marker"
-              data-action="enter-plaza"
-              data-scene-id="iparragirre-plaza"
-              role="button"
-              tabindex="0"
-              aria-label="Iparragirre Plaza — Sakatu 3D plazan sartzeko"
-              transform="translate(${px}, ${py})"
-            >
-              <!-- Invisible generous 48px hit target -->
-              <circle class="um-marker__hit" cx="0" cy="0" r="28" />
-              <!-- Subtle architectural ring + hairline crosshair -->
-              <circle class="um-marker__halo" cx="0" cy="0" r="14" />
-              <line class="um-marker__tick" x1="-19" y1="0" x2="-11" y2="0" />
-              <line class="um-marker__tick" x1="11" y1="0" x2="19" y2="0" />
-              <line class="um-marker__tick" x1="0" y1="-19" x2="0" y2="-11" />
-              <line class="um-marker__tick" x1="0" y1="11" x2="0" y2="19" />
-              <circle class="um-marker__core-outer" cx="0" cy="0" r="6.5" />
-              <circle class="um-marker__core-inner" cx="0" cy="0" r="2.6" />
-
-              <!-- Precision hairline leader line & editorial callout -->
-              <polyline class="um-marker__leader" points="-10,-10 -34,-34 -168,-34" />
-              <text class="um-marker__label" x="-168" y="-42">IPARRAGIRRE PLAZA</text>
-              <text class="um-marker__sublabel" data-marker-status x="-168" y="-21">3D · SARTU ↗</text>
-            </g>
-
-            <!-- Ultra-minimalist architectural marker for Pagoeta Plaza -->
-            <g
-              class="um-marker"
-              data-action="enter-plaza"
-              data-scene-id="pagoeta-plaza"
-              role="button"
-              tabindex="0"
-              aria-label="Pagoeta Plaza — Sakatu 3D plazan sartzeko"
-              transform="translate(${ppx}, ${ppy})"
-            >
-              <circle class="um-marker__hit" cx="0" cy="0" r="28" />
-              <circle class="um-marker__halo" cx="0" cy="0" r="14" />
-              <line class="um-marker__tick" x1="-19" y1="0" x2="-11" y2="0" />
-              <line class="um-marker__tick" x1="11" y1="0" x2="19" y2="0" />
-              <line class="um-marker__tick" x1="0" y1="-19" x2="0" y2="-11" />
-              <line class="um-marker__tick" x1="0" y1="11" x2="0" y2="19" />
-              <circle class="um-marker__core-outer" cx="0" cy="0" r="6.5" />
-              <circle class="um-marker__core-inner" cx="0" cy="0" r="2.6" />
-
-              <polyline class="um-marker__leader" points="-10,-10 -34,-34 -168,-34" />
-              <text class="um-marker__label" x="-168" y="-42">PAGOETA PLAZA</text>
-              <text class="um-marker__sublabel" data-marker-status x="-168" y="-21">3D · SARTU ↗</text>
-            </g>
-
-            <!-- Ultra-minimalist architectural marker for Santa Barbara -->
-            <g
-              class="um-marker"
-              data-action="enter-plaza"
-              data-scene-id="santa-barbara"
-              role="button"
-              tabindex="0"
-              aria-label="Santa Bárbara — Sakatu 3D eremuan sartzeko"
-              transform="translate(${sbx}, ${sby})"
-            >
-              <circle class="um-marker__hit" cx="0" cy="0" r="28" />
-              <circle class="um-marker__halo" cx="0" cy="0" r="14" />
-              <line class="um-marker__tick" x1="-19" y1="0" x2="-11" y2="0" />
-              <line class="um-marker__tick" x1="11" y1="0" x2="19" y2="0" />
-              <line class="um-marker__tick" x1="0" y1="-19" x2="0" y2="-11" />
-              <line class="um-marker__tick" x1="0" y1="11" x2="0" y2="19" />
-              <circle class="um-marker__core-outer" cx="0" cy="0" r="6.5" />
-              <circle class="um-marker__core-inner" cx="0" cy="0" r="2.6" />
-
-              <polyline class="um-marker__leader" points="-10,-10 -34,-34 -168,-34" />
-              <text class="um-marker__label" x="-168" y="-42">SANTA BÁRBARA</text>
-              <text class="um-marker__sublabel" data-marker-status x="-168" y="-21">3D · SARTU ↗</text>
-            </g>
-
-            <!-- Ultra-minimalist architectural marker for Gernikako Arbola Plaza -->
-            <g
-              class="um-marker"
-              data-action="enter-plaza"
-              data-scene-id="gernikako-arbola-plaza"
-              role="button"
-              tabindex="0"
-              aria-label="Gernikako Arbola Plaza — Sakatu 3D plazan sartzeko"
-              transform="translate(${gax}, ${gay})"
-            >
-              <circle class="um-marker__hit" cx="0" cy="0" r="28" />
-              <circle class="um-marker__halo" cx="0" cy="0" r="14" />
-              <line class="um-marker__tick" x1="-19" y1="0" x2="-11" y2="0" />
-              <line class="um-marker__tick" x1="11" y1="0" x2="19" y2="0" />
-              <line class="um-marker__tick" x1="0" y1="-19" x2="0" y2="-11" />
-              <line class="um-marker__tick" x1="0" y1="11" x2="0" y2="19" />
-              <circle class="um-marker__core-outer" cx="0" cy="0" r="6.5" />
-              <circle class="um-marker__core-inner" cx="0" cy="0" r="2.6" />
-
-              <polyline class="um-marker__leader" points="-10,-10 -34,-34 -188,-34" />
-              <text class="um-marker__label" x="-188" y="-42">GERNIKAKO ARBOLA</text>
-              <text class="um-marker__sublabel" data-marker-status x="-188" y="-21">3D · SARTU ↗</text>
-            </g>
+            ${markersMarkup}
           </svg>
         </div>
       </div>
@@ -292,7 +293,8 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
   const stageWrap = root.querySelector('.um-stage-wrap');
   const vectorStage = root.querySelector('.um-vector-stage');
   const navButtons = Array.from(root.querySelectorAll('[data-nav-key]'));
-  const regionPaths = Array.from(root.querySelectorAll('[data-region-id]'));
+  const regionPaths = Array.from(root.querySelectorAll('.um-region[data-region-id]'));
+  const markerEls = Array.from(root.querySelectorAll('.um-marker'));
   const titleEl = root.querySelector('[data-ed-title]');
   const bodyEl = root.querySelector('[data-ed-body]');
   const statsEl = root.querySelector('[data-stats-list]');
@@ -366,6 +368,11 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
       const isDimmed = activeKey !== 'urretxu' && rid !== activeKey;
       path.classList.toggle('is-selected', isSelected);
       path.classList.toggle('is-dimmed', isDimmed);
+    });
+
+    markerEls.forEach((marker) => {
+      const isSelected = activeKey !== 'urretxu' && marker.dataset.regionId === activeKey;
+      marker.classList.toggle('is-active', isSelected);
     });
 
     syncLoadUi();

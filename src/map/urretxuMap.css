@@ -340,47 +340,113 @@
   fill: var(--um-accent-vivid);
 }
 
+.um-marker__leader-casing {
+  fill: none;
+  stroke: rgba(244, 240, 231, 0.92);
+  stroke-width: 3.6px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
 .um-marker__leader {
   fill: none;
-  stroke: rgba(29, 27, 24, 0.72);
-  stroke-width: 1px;
-  vector-effect: non-scaling-stroke;
+  stroke: rgba(29, 27, 24, 0.85);
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 0.2s ease;
+}
+
+.um-marker__arrowhead {
+  fill: #1d1b18;
+}
+
+.um-marker__anchor-dot {
+  fill: #1d1b18;
+  stroke: var(--um-bg);
+  stroke-width: 1.2px;
+  transition: fill 0.2s ease;
+}
+
+.um-marker__card {
+  filter: drop-shadow(0 3px 8px rgba(29, 27, 24, 0.12));
+  transition: transform 0.22s var(--um-ease);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.um-marker__plate {
+  fill: rgba(244, 240, 231, 0.96);
+  stroke: rgba(29, 27, 24, 0.26);
+  stroke-width: 1.15px;
+  transition: fill 0.2s ease, stroke 0.2s ease;
+}
+
+.um-marker__accent {
+  fill: var(--um-accent);
+  transition: fill 0.2s ease;
 }
 
 .um-marker__label {
-  font-family: var(--um-font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
+  font-family: var(--um-font-body);
+  font-size: 13.8px;
+  font-weight: 700;
+  letter-spacing: 0.055em;
   fill: var(--um-ink);
-  paint-order: stroke;
-  stroke: rgba(244, 240, 231, 0.92);
-  stroke-width: 4px;
-  stroke-linejoin: round;
 }
 
 .um-marker__sublabel {
   font-family: var(--um-font-mono);
-  font-size: 9.5px;
-  font-weight: 500;
-  letter-spacing: 0.15em;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.10em;
   fill: var(--um-accent-vivid);
-  paint-order: stroke;
-  stroke: rgba(244, 240, 231, 0.94);
-  stroke-width: 4px;
-  stroke-linejoin: round;
 }
 
 .um-marker:hover .um-marker__halo,
-.um-marker:focus-visible .um-marker__halo {
+.um-marker:focus-visible .um-marker__halo,
+.um-marker.is-active .um-marker__halo {
   transform: scale(1.38);
   stroke: var(--um-ink);
 }
 
 .um-marker:hover .um-marker__core-outer,
-.um-marker:focus-visible .um-marker__core-outer {
+.um-marker:focus-visible .um-marker__core-outer,
+.um-marker.is-active .um-marker__core-outer {
   transform: scale(1.18);
   fill: var(--um-ink);
+}
+
+.um-marker:hover .um-marker__card,
+.um-marker:focus-visible .um-marker__card,
+.um-marker.is-active .um-marker__card {
+  transform: translateY(-2px);
+}
+
+.um-marker:hover .um-marker__plate,
+.um-marker:focus-visible .um-marker__plate,
+.um-marker.is-active .um-marker__plate {
+  fill: #ffffff;
+  stroke: var(--um-ink);
+}
+
+.um-marker:hover .um-marker__accent,
+.um-marker:focus-visible .um-marker__accent,
+.um-marker.is-active .um-marker__accent {
+  fill: var(--um-accent-vivid);
+}
+
+.um-marker:hover .um-marker__leader,
+.um-marker:focus-visible .um-marker__leader,
+.um-marker.is-active .um-marker__leader {
+  stroke: var(--um-accent-vivid);
+}
+
+.um-marker:hover .um-marker__anchor-dot,
+.um-marker:focus-visible .um-marker__anchor-dot,
+.um-marker.is-active .um-marker__anchor-dot {
+  fill: var(--um-accent-vivid);
 }
 
 /* ==========================================================================
@@ -637,7 +703,7 @@
   }
 
   .um-vector-stage {
-    width: min(82vw, 44dvh, 380px);
+    width: min(92vw, 48dvh, 420px);
   }
 
   .um-editorial {
