@@ -12,21 +12,6 @@ export const PAGOETA_PLAZA_POINT = { x: 185.3, y: 398.8 };
 export const SANTA_BARBARA_POINT = { x: 375.4, y: 331.6 };
 export const GERNIKAKO_ARBOLA_POINT = { x: 467.4, y: 286.3 };
 
-export const URRETXU_GPS_CENTER = { lat: 43.0928, lon: -2.3182, zoom: 15.6 };
-
-export const URRETXU_GPS_POINTS = {
-  urretxu:                  { lat: 43.09280, lon: -2.31820, zoom: 15.60 },
-  'iparragirre-plaza':      { lat: 43.09152, lon: -2.31492, zoom: 17.60 },
-  'gernikako-arbola-plaza': { lat: 43.09196, lon: -2.31438, zoom: 17.60 },
-  'pagoeta-plaza':          { lat: 43.09128, lon: -2.32105, zoom: 17.50 },
-  'santa-barbara':          { lat: 43.09565, lon: -2.32380, zoom: 16.80 },
-  iparragirre:              { lat: 43.09152, lon: -2.31492, zoom: 17.20 },
-  labeaga:                  { lat: 43.09196, lon: -2.31438, zoom: 17.20 },
-  pagoeta:                  { lat: 43.09128, lon: -2.32105, zoom: 17.20 },
-  irimo:                    { lat: 43.10350, lon: -2.33400, zoom: 15.00 },
-  elizalde:                 { lat: 43.09400, lon: -2.31650, zoom: 16.40 },
-};
-
 export const URRETXU_REGIONS = [
   {
     "id": "iparragirre",

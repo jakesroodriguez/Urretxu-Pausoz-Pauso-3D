@@ -217,7 +217,7 @@ export const URRETXU_SECTOR_DETAILS = {
   },
 };
 
-export const TOP_NAV_ITEMS = ['urretxu', 'iparragirre', 'labeaga', 'pagoeta', 'santa-barbara', 'irimo', 'elizalde'];
+export const TOP_NAV_ITEMS = ['urretxu', 'iparragirre', 'irimo', 'santa-barbara', 'labeaga', 'elizalde'];
 
 export function getAvailablePins() {
   return URRETXU_PINS.filter((pin) => pin.available);
