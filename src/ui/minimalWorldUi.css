@@ -19,15 +19,19 @@
 
 .mw-back {
   position: fixed;
-  top: max(22px, calc(14px + var(--safe-top, 0px)));
-  left: max(24px, calc(16px + var(--safe-left, 0px)));
+  top: max(18px, calc(14px + var(--safe-top, 0px)));
+  left: max(20px, calc(16px + var(--safe-left, 0px)));
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
-  border: 1px solid rgba(244, 240, 231, 0.42);
-  background: rgba(29, 27, 24, 0.54);
+  padding: 8px 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(200, 157, 102, 0.36);
+  background: rgba(22, 20, 18, 0.76);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
   color: #f4f0e7;
   font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
   font-size: 10.5px;
@@ -36,9 +40,10 @@
   text-transform: uppercase;
   cursor: pointer;
   transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease;
+    background 0.22s ease,
+    border-color 0.22s ease,
+    color 0.22s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -46,6 +51,7 @@
   background: #f4f0e7;
   border-color: #f4f0e7;
   color: #1d1b18;
+  transform: translateY(-1px);
 }
 
 .mw-back__arrow {
@@ -57,11 +63,11 @@
   transform: translateX(-3px);
 }
 
-/* Contextual Swiss bench seat prompt (F · ESERI / ALTXATU) */
+/* Contextual Swiss bench seat prompt (F · ESERI / ALTXATU) — positioned cleanly above POI prompt */
 .mw-sit-btn {
   position: fixed;
   left: 50%;
-  bottom: max(70px, calc(62px + var(--safe-bottom, 0px)));
+  bottom: max(124px, calc(116px + var(--safe-bottom, 0px)));
   transform: translateX(-50%) translateY(8px);
   pointer-events: none;
   opacity: 0;
@@ -69,9 +75,13 @@
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  padding: 8px 15px;
-  border: 1px solid rgba(244, 240, 231, 0.62);
-  background: rgba(29, 27, 24, 0.72);
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(200, 157, 102, 0.48);
+  background: rgba(22, 20, 18, 0.84);
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
   color: #f4f0e7;
   font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
   font-size: 10.5px;
@@ -89,7 +99,7 @@
 }
 
 .mw-sit-btn.is-mobile {
-  bottom: max(126px, calc(116px + var(--safe-bottom, 0px)));
+  bottom: max(172px, calc(162px + var(--safe-bottom, 0px)));
   min-height: 40px;
   padding: 10px 20px;
   font-size: 11px;
@@ -134,13 +144,16 @@
 .mw-hint {
   position: fixed;
   left: 50%;
-  bottom: max(24px, calc(18px + var(--safe-bottom, 0px)));
+  bottom: max(18px, calc(14px + var(--safe-bottom, 0px)));
   transform: translateX(-50%) translateY(6px);
   pointer-events: none;
-  padding: 7px 14px;
-  border-bottom: 1px solid rgba(244, 240, 231, 0.36);
-  background: rgba(29, 27, 24, 0.56);
-  color: rgba(244, 240, 231, 0.78);
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 240, 231, 0.18);
+  background: rgba(22, 20, 18, 0.68);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: rgba(244, 240, 231, 0.8);
   font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
   font-size: 10px;
   font-weight: 400;

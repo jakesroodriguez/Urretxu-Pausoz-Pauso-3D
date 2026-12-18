@@ -519,12 +519,13 @@
    ========================================================================== */
 .ph-toast {
   position: fixed;
-  bottom: calc(var(--ui-edge-bottom) + 58px);
+  top: calc(var(--ui-edge-top) + 52px);
+  bottom: auto;
   left: 50%;
   z-index: var(--ui-z-toast);
-  transform: translateX(-50%) translateY(8px);
+  transform: translateX(-50%) translateY(-8px);
   padding: 9px 18px;
-  border-radius: var(--ui-radius-pill);
+  border-radius: 999px;
   background-color: var(--ui-surface-strong);
   border: var(--ui-hairline) solid var(--ui-border-active);
   box-shadow: var(--ui-shadow-md);
