@@ -2,6 +2,8 @@ import { createUrretxuMap } from './map/urretxuMap.js';
 import { createPreloader } from './ui/preloader.js';
 import { isMobileDevice } from './utils/device.js';
 import { DEFAULT_TIME_OF_DAY } from './scene/lighting/defaults.js';
+import './ui/liquidGlass.css';
+import { initLiquidGlass } from './ui/liquidGlass.js';
 
 const TIME_LABELS = {
   day: 'Eguna',
@@ -69,6 +71,7 @@ function isTouchDevice() {
 }
 
 async function bootstrap() {
+  initLiquidGlass(document.body);
   const canvas = document.getElementById('plaza-canvas');
   const hudRoot = document.getElementById('hud-root');
 
