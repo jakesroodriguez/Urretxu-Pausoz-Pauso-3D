@@ -1049,7 +1049,7 @@ async function bootstrap() {
     hud?.setViewMode?.(initialMode);
     touchControls?.setViewMode?.(initialMode);
 
-    introFlyIn.prime(spawnCfg);
+    introFlyIn.prime(spawnCfg, targetId);
     plazaScene.resize();
     plazaScene.render();
     if (!introWarmedUp) {
@@ -1102,13 +1102,16 @@ async function bootstrap() {
         switched = true;
       }
 
+      // Make sure ambient life, flags, pigeons & NPCs are initialized BEFORE diving
+      // so zero shader/module allocations occur mid-flight and nothing stalls during FPV!
+      await ensureDeferredSubsystems();
+      applyLocationExtrasVisibility(targetSceneId);
+
       // Prime and render frame 0 of the TARGET plaza while the 2D Urretxu map is still opaque
       const spawnCfg = metadata?.spawn || cfg.fallbackSpawn;
-      if (!switched) {
-        introFlyIn?.prime?.(spawnCfg);
-        if (plazaScene) {
-          plazaScene.render();
-        }
+      introFlyIn?.prime?.(spawnCfg, targetSceneId);
+      if (plazaScene) {
+        plazaScene.render();
       }
 
       startAnimationLoop();
@@ -1120,14 +1123,9 @@ async function bootstrap() {
         urretxuMap?.hide();
       }
 
-      introFlyIn?.start(spawnCfg);
+      introFlyIn?.start(spawnCfg, targetSceneId);
       urretxuMapOpen = false;
       syncModalState();
-
-      // Load ambient life, weather, night VFX, audio & POIs asynchronously AFTER first 3D frame is visible
-      requestAnimationFrame(() => {
-        ensureDeferredSubsystems();
-      });
     } catch (err) {
       console.error('[PlazaWalkthrough] Error loading plaza:', err);
       urretxuMap?.cancelEntering?.();
@@ -1202,12 +1200,29 @@ async function bootstrap() {
       frameContext.weather = weatherAtmosphere ? weatherAtmosphere.getWeather() : currentWeather;
       frameContext.isRunning = state.speed > 4.2;
 
-      plazaScene.update(dt);
+      plazaScene.update(dt, { introFlight: introStillActive });
       nightWindows?.update(dt, frameContext);
       spatialAudio?.update(dt, frameContext);
 
+      // Keep pigeons, NPCs, pets, flags, fountain & weather running smoothly DURING FPV intro dive!
+      voxelPigeons?.update(dt, frameContext);
+      voxelNpcs?.update(dt, frameContext);
+      plazaLivingDetails?.update(dt, frameContext);
+      plazaPets?.update(dt, frameContext);
+      if (frameContext.weather !== 'clear' && frameContext.weather !== 'fog') {
+        weatherParticles?.update(dt, frameContext);
+      }
+      if (frameContext.weather !== 'clear' || weatherSettlingTimer > 0) {
+        if (frameContext.weather === 'clear') {
+          weatherSettlingTimer = Math.max(0, weatherSettlingTimer - dt);
+        }
+        weatherAtmosphere?.update(dt, frameContext);
+      }
+      if (frameContext.timeOfDay !== 'day' || nightMagicVfx?.group?.visible) {
+        nightMagicVfx?.update(dt, frameContext);
+      }
+
       if (introStillActive) {
-        // Dedicate remaining frame budget to the 60 FPS drone dive and GPU motion blur
         introFlyIn.renderFrame(plazaScene.renderer, plazaScene.scene, plazaScene.camera);
         return;
       }
@@ -1219,29 +1234,10 @@ async function bootstrap() {
         : Boolean(findNearestBenchFn?.(state.x, state.z, 2.25, activeSceneId || 'iparragirre-plaza'));
       minimalWorldUi?.setBenchPrompt({ visible: nearBench, sitting: isSittingNow });
 
-      voxelPigeons?.update(dt, frameContext);
-      voxelNpcs?.update(dt, frameContext);
-      plazaLivingDetails?.update(dt, frameContext);
-      plazaPets?.update(dt, frameContext);
       if (activeSceneId !== 'santa-barbara') {
         infoPoints?.update(dt, state);
       }
 
-      // Skip particle simulation when weather has no precipitation
-      if (frameContext.weather !== 'clear' && frameContext.weather !== 'fog') {
-        weatherParticles?.update(dt, frameContext);
-      }
-      // Update atmosphere materials/fog only during active weather or clear-settle window
-      if (frameContext.weather !== 'clear' || weatherSettlingTimer > 0) {
-        if (frameContext.weather === 'clear') {
-          weatherSettlingTimer = Math.max(0, weatherSettlingTimer - dt);
-        }
-        weatherAtmosphere?.update(dt, frameContext);
-      }
-      // Skip night VFX updates in daytime once hidden
-      if (frameContext.timeOfDay !== 'day' || nightMagicVfx?.group?.visible) {
-        nightMagicVfx?.update(dt, frameContext);
-      }
       if (fireworks?.isActive()) {
         fireworks.update(dt);
       }

@@ -144,8 +144,9 @@ export function createFpvMotionBlur() {
 
   function ensureTarget(renderer) {
     renderer.getDrawingBufferSize(drawingSize);
-    // Full native resolution + 4x hardware MSAA (WebGL2) for razor-sharp FPV intro dive
-    const scale = 1.0;
+    // Cap internal blur target width at 1280px & 2x MSAA so Retina/4K GPUs stay locked at 60 FPS
+    const maxWidth = 1280;
+    const scale = drawingSize.x > maxWidth ? maxWidth / drawingSize.x : 1.0;
     const w = Math.max(1, Math.floor(drawingSize.x * scale));
     const h = Math.max(1, Math.floor(drawingSize.y * scale));
 
@@ -168,7 +169,7 @@ export function createFpvMotionBlur() {
       type: supportsHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
       depthBuffer: true,
       stencilBuffer: false,
-      samples: isWebGL2 ? 4 : 0,
+      samples: isWebGL2 ? 2 : 0,
     });
     renderTarget.texture.generateMipmaps = false;
     rtWidth = w;
@@ -213,9 +214,13 @@ export function createFpvMotionBlur() {
 
   function warmUp(renderer, scene, camera) {
     const prevStrength = uniforms.uStrength.value;
-    uniforms.uStrength.value = 0.01;
+    const prevFwd = uniforms.uForward.value;
+    // Exercise full 8-tap + optical dispersion shader path before dive starts
+    uniforms.uStrength.value = 0.28;
+    uniforms.uForward.value = 0.032;
     render(renderer, scene, camera);
     uniforms.uStrength.value = prevStrength;
+    uniforms.uForward.value = prevFwd;
   }
 
   function dispose() {

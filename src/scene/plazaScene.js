@@ -1221,21 +1221,24 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     }
   }
 
-  // --- Public API: update(dt) ---
-  function update(dt) {
+  // --- Public API: update(dt, options) ---
+  function update(dt, options = {}) {
     const safeDt = Math.min(Math.max(dt || 0, 0), 0.1);
+    const introFlight = Boolean(options?.introFlight);
     elapsedTime += safeDt;
 
-    // Lightweight dynamic DPR scaling under sustained GPU pressure
-    updateDynamicDpr(dt, safeDt);
+    if (!introFlight) {
+      // Lightweight dynamic DPR scaling under sustained GPU pressure (paused during FPV dive to prevent resize hitches)
+      updateDynamicDpr(dt, safeDt);
 
-    // Smooth exponential FOV damping for 0.5x <-> 1x lens transitions & orientation changes
-    const fovDelta = targetFov - camera.fov;
-    if (Math.abs(fovDelta) > 0.01) {
-      camera.fov += fovDelta * (1 - Math.exp(-FOV_DAMP_RATE * safeDt));
-      camera.updateProjectionMatrix();
-    } else if (camera.fov !== targetFov) {
-      camera.fov = targetFov;
+      // Smooth exponential FOV damping for 0.5x <-> 1x lens transitions & orientation changes
+      const fovDelta = targetFov - camera.fov;
+      if (Math.abs(fovDelta) > 0.01) {
+        camera.fov += fovDelta * (1 - Math.exp(-FOV_DAMP_RATE * safeDt));
+        camera.updateProjectionMatrix();
+      } else if (camera.fov !== targetFov) {
+        camera.fov = targetFov;
+      }
     }
 
     // Smooth lighting & sky transitions (only while transitioning between presets)
@@ -1251,9 +1254,11 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
         const lerpAlpha = 1 - Math.exp(-safeDt * 4.5);
         applyVisualLerp(lerpAlpha);
       }
-      renderer.shadowMap.needsUpdate = true;
-      shadowUpdateAccum = 0;
-    } else if (renderer.shadowMap.enabled && !renderer.shadowMap.autoUpdate) {
+      if (!introFlight) {
+        renderer.shadowMap.needsUpdate = true;
+        shadowUpdateAccum = 0;
+      }
+    } else if (!introFlight && renderer.shadowMap.enabled && !renderer.shadowMap.autoUpdate) {
       // Smart ~20 Hz shadow map refresh during active gameplay (instead of 60 Hz)
       shadowUpdateAccum += safeDt;
       if (shadowUpdateAccum >= SHADOW_UPDATE_INTERVAL) {
