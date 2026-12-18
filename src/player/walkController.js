@@ -3,7 +3,7 @@ import { MeshBVH, CENTER } from 'three-mesh-bvh';
 import { createSharedGLTFLoader } from '../utils/sharedDraco.js';
 import { isMobileDevice } from '../utils/device.js';
 
-const EXCLUDED_COLLIDER_REGEX = /cloud|nube|sky|cielo|col_06|hojas_caidas|_copa|copas_merged|cesped_iglesia|follaje_|ayto_banderas|estatua_figura|static_col_07_props|ikastola_rotulo|mural_conduccion|silleria_almohadillada|ladera_este_arbustos|plomos_vidrieras|valla_galvanizada_malla|barandillas_totem|bicicleta_|prop_|alcorques_|farolas_|troncos_merged|montes_horizonte|ladera_extendida|hierba_campa|tirolina_cable_acero|tirolina_banda_arena|parque_torre_redes|m07_arbol_navidad|m07_luces_navidad|m06_topiarios|m06_mastil_ikurrina/i;
+const EXCLUDED_COLLIDER_REGEX = /cloud|nube|sky|cielo|col_06|hojas_caidas|_copa|copas_merged|cesped_iglesia|follaje_|ayto_banderas|estatua_figura|static_col_07_props|ikastola_rotulo|mural_conduccion|silleria_almohadillada|ladera_este_arbustos|plomos_vidrieras|valla_galvanizada_malla|barandillas_totem|bicicleta_|prop_|alcorques_|farolas_|troncos_merged|montes_horizonte|ladera_extendida|hierba_campa|tirolina_cable_acero|tirolina_banda_arena|parque_torre_redes|m07_arbol_navidad|m07_luces_navidad|m06_topiarios|m06_mastil_ikurrina|ikurrina_bandera_viento/i;
 const MAX_COLLIDER_MIN_Y = 5.8;
 
 const _triV0 = new THREE.Vector3();

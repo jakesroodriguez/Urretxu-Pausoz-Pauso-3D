@@ -155,6 +155,26 @@ const GERNIKAKO_BENCHES = [
     standZ: 5.5,
     faceYaw: Math.PI / 2,
   },
+  {
+    id: 'gernikako_banco_este_1',
+    label: 'Lorategi ondoko bankua (Hegoa)',
+    seatX: 14.15,
+    seatY: 0.47,
+    seatZ: 4.8,
+    standX: 13.05,
+    standZ: 4.8,
+    faceYaw: Math.PI / 2,
+  },
+  {
+    id: 'gernikako_banco_este_2',
+    label: 'Lorategi ondoko bankua (Iparra)',
+    seatX: 14.15,
+    seatY: 0.47,
+    seatZ: -0.2,
+    standX: 13.05,
+    standZ: -0.2,
+    faceYaw: Math.PI / 2,
+  },
 ];
 
 const _bestSeat = {

@@ -30,10 +30,10 @@ const SCENE_PANNER_PRESETS = {
   'gernikako-arbola-plaza': {
     bell: [0.0, 14.0, -18.0],
     fountain: [0.0, -50.0, 0.0],
-    treeEast: [18.0, 6.0, 1.0],
+    treeEast: [18.2, 6.5, -1.8],
     treeWest: [-12.0, 8.0, 14.0],
     statue: [4.0, 2.0, -1.0],
-    flag: [20.5, 9.0, 7.2],
+    flag: [19.4, 12.8, 0.2],
   },
   'santa-barbara': {
     bell: [0.0, 7.8, -9.8],

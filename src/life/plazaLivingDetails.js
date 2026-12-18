@@ -360,89 +360,188 @@ function setupFallingLeaves(parentGroup, isMobile) {
   };
 }
 
-function setupWavingFlags(root) {
+function setupWavingFlags(initialRoot) {
   const windUniforms = {
     uFlagTime: { value: 0 },
     uWindStrength: { value: 1.0 },
   };
-  let flagMeshCount = 0;
-
-  if (!root) {
-    return { update() {}, dispose() {} };
-  }
-
-  // Locate Ayto_Banderas mesh(es) and attach GPU wind ripple ONLY to cloth materials
-  // (keeps wooden masts, iron clamps, and golden finials 100% rigid!)
+  const attachedRoots = new WeakSet();
   const CLOTH_MAT_RE = /Bandera_|Flor_Roja|Verde_Pino/i;
 
-  root.traverse((node) => {
-    if (!node.isMesh) return;
-    let isFlagNode = /Ayto_Banderas/i.test(node.name || '');
-    let curr = node.parent;
-    while (!isFlagNode && curr) {
-      if (/Ayto_Banderas/i.test(curr.name || '')) {
-        isFlagNode = true;
+  function computeHorizontalFlagBasis(geometry) {
+    const posAttr = geometry?.attributes?.position;
+    const uvAttr = geometry?.attributes?.uv;
+    if (!posAttr || posAttr.count < 4) return null;
+
+    if (uvAttr && uvAttr.count === posAttr.count) {
+      const hoistTop = new THREE.Vector3();
+      const hoistBot = new THREE.Vector3();
+      const hoistMid = new THREE.Vector3();
+      const tipMid = new THREE.Vector3();
+      let cTop = 0;
+      let cBot = 0;
+      let cHoist = 0;
+      let cTip = 0;
+      for (let i = 0; i < posAttr.count; i += 1) {
+        const u = uvAttr.getX(i);
+        const v = uvAttr.getY(i);
+        const x = posAttr.getX(i);
+        const y = posAttr.getY(i);
+        const z = posAttr.getZ(i);
+        if (u <= 0.03) {
+          hoistMid.set(hoistMid.x + x, hoistMid.y + y, hoistMid.z + z);
+          cHoist += 1;
+          if (v >= 0.92) {
+            hoistTop.set(hoistTop.x + x, hoistTop.y + y, hoistTop.z + z);
+            cTop += 1;
+          } else if (v <= 0.08) {
+            hoistBot.set(hoistBot.x + x, hoistBot.y + y, hoistBot.z + z);
+            cBot += 1;
+          }
+        } else if (u >= 0.97) {
+          tipMid.set(tipMid.x + x, tipMid.y + y, tipMid.z + z);
+          cTip += 1;
+        }
       }
-      curr = curr.parent;
+      if (cHoist > 0 && cTip > 0 && cTop > 0 && cBot > 0) {
+        hoistMid.divideScalar(cHoist);
+        hoistTop.divideScalar(cTop);
+        hoistBot.divideScalar(cBot);
+        tipMid.divideScalar(cTip);
+        const upDir = hoistTop.sub(hoistBot).normalize();
+        const rawFly = tipMid.sub(hoistMid);
+        const flyDir = rawFly.clone().addScaledVector(upDir, -rawFly.dot(upDir));
+        const flagLen = flyDir.length();
+        if (flagLen > 0.25) {
+          flyDir.divideScalar(flagLen);
+          const perpDir = new THREE.Vector3().crossVectors(flyDir, upDir).normalize();
+          return { hoistOrigin: hoistMid, flyDir, upDir, perpDir, flagLen };
+        }
+      }
     }
-    if (!isFlagNode) return;
-
-    const mats = Array.isArray(node.material) ? node.material : [node.material];
-    const hasClothMat = mats.some((m) => m && CLOTH_MAT_RE.test(m.name || ''));
-    if (!hasClothMat) return;
-
-    // Compute exact world-space top & hoist bounds of the cloth to anchor to the flagpole smoothly
-    const box = new THREE.Box3().setFromObject(node);
-    const topY = Number.isFinite(box.max.y) ? box.max.y : 6.1;
-    const heightY = Math.max(0.2, box.max.y - box.min.y);
-
-    const clonedMats = mats.map((origMat) => {
-      if (!origMat || !CLOTH_MAT_RE.test(origMat.name || '')) return origMat;
-      const mat = origMat.clone();
-      mat.side = THREE.DoubleSide;
-      mat.onBeforeCompile = (shader) => {
-        shader.uniforms.uFlagTime = windUniforms.uFlagTime;
-        shader.uniforms.uWindStrength = windUniforms.uWindStrength;
-        shader.uniforms.uFlagTopY = { value: topY };
-        shader.uniforms.uFlagHeight = { value: heightY };
-
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            `#include <common>
-             uniform float uFlagTime;
-             uniform float uWindStrength;
-             uniform float uFlagTopY;
-             uniform float uFlagHeight;`
-          )
-          .replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
-             // Smooth flutter growing from the upper-hoist attachment toward the free hanging fly tip
-             float dropFrac = clamp((uFlagTopY - transformed.y) / max(uFlagHeight, 0.25), 0.0, 1.0);
-             float phase = transformed.z * 2.4 + transformed.y * 5.2;
-             float gust = 0.72 + 0.28 * sin(uFlagTime * 0.85 + transformed.z * 0.6);
-             float waveA = sin(uFlagTime * 4.4 - phase) * 0.055;
-             float waveB = cos(uFlagTime * 7.1 - phase * 1.65) * 0.022;
-             float amp = dropFrac * dropFrac * uWindStrength * gust;
-             transformed.z += (waveA + waveB) * amp;
-             transformed.x += sin(uFlagTime * 3.6 - phase * 1.2) * 0.032 * amp;`
-          );
-      };
-      mat.customProgramCacheKey = () => `ayto-flag-wind-${topY.toFixed(2)}`;
-      mat.needsUpdate = true;
-      return mat;
-    });
-
-    node.material = Array.isArray(node.material) ? clonedMats : clonedMats[0];
-    flagMeshCount += 1;
-  });
-
-  if (flagMeshCount > 0) {
-    console.info(`[PlazaLivingDetails] Enabled real-time wind animation on ${flagMeshCount} flag cloth primitives.`);
+    return null;
   }
 
+  function attachRoot(root) {
+    if (!root || attachedRoots.has(root)) return;
+    attachedRoots.add(root);
+    let flagMeshCount = 0;
+
+    root.traverse((node) => {
+      if (!node.isMesh) return;
+      const isIkurrinaNode = /Ikurrina_Bandera_Viento/i.test(node.name || '');
+      let isFlagNode = isIkurrinaNode || /Ayto_Banderas/i.test(node.name || '');
+      let curr = node.parent;
+      while (!isFlagNode && curr) {
+        if (/Ayto_Banderas|Ikurrina_Bandera_Viento/i.test(curr.name || '')) {
+          isFlagNode = true;
+        }
+        curr = curr.parent;
+      }
+      if (!isFlagNode) return;
+
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      const hasClothMat = mats.some((m) => m && CLOTH_MAT_RE.test(m.name || ''));
+      if (!hasClothMat) return;
+
+      const horizBasis = isIkurrinaNode || mats.some((m) => /Bandera_Ikurrina/i.test(m?.name || ''))
+        ? computeHorizontalFlagBasis(node.geometry)
+        : null;
+
+      const box = new THREE.Box3().setFromObject(node);
+      const topY = Number.isFinite(box.max.y) ? box.max.y : 6.1;
+      const heightY = Math.max(0.2, box.max.y - box.min.y);
+
+      const clonedMats = mats.map((origMat) => {
+        if (!origMat || !CLOTH_MAT_RE.test(origMat.name || '')) return origMat;
+        const mat = origMat.clone();
+        mat.side = THREE.DoubleSide;
+        if (horizBasis) {
+          mat.onBeforeCompile = (shader) => {
+            shader.uniforms.uFlagTime = windUniforms.uFlagTime;
+            shader.uniforms.uWindStrength = windUniforms.uWindStrength;
+            shader.uniforms.uHoistOrigin = { value: horizBasis.hoistOrigin };
+            shader.uniforms.uFlyDir = { value: horizBasis.flyDir };
+            shader.uniforms.uUpDir = { value: horizBasis.upDir };
+            shader.uniforms.uPerpDir = { value: horizBasis.perpDir };
+            shader.uniforms.uFlagLen = { value: horizBasis.flagLen };
+
+            shader.vertexShader = shader.vertexShader
+              .replace(
+                '#include <common>',
+                `#include <common>
+                 uniform float uFlagTime;
+                 uniform float uWindStrength;
+                 uniform vec3 uHoistOrigin;
+                 uniform vec3 uFlyDir;
+                 uniform vec3 uUpDir;
+                 uniform vec3 uPerpDir;
+                 uniform float uFlagLen;`
+              )
+              .replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                 vec3 flagRel = transformed - uHoistOrigin;
+                 float flyU = clamp(dot(flagRel, uFlyDir) / max(uFlagLen, 0.25), 0.0, 1.0);
+                 float vPos = dot(flagRel, uUpDir);
+                 float w = flyU * flyU;
+                 float gust = 0.80 + 0.34 * sin(uFlagTime * 0.95 + flyU * 1.5);
+                 float waveA = sin(uFlagTime * 5.0 - flyU * 8.5 + vPos * 0.9) * 0.28;
+                 float waveB = cos(uFlagTime * 8.4 - flyU * 14.0 - vPos * 1.3) * 0.10;
+                 float flutterUp = sin(uFlagTime * 5.8 - flyU * 9.2) * 0.11;
+                 transformed += uPerpDir * ((waveA + waveB) * w * uWindStrength * gust);
+                 transformed += uUpDir * (flutterUp * w * uWindStrength);`
+              );
+          };
+          mat.customProgramCacheKey = () => `ikurrina-wind-${horizBasis.flagLen.toFixed(2)}`;
+        } else {
+          mat.onBeforeCompile = (shader) => {
+            shader.uniforms.uFlagTime = windUniforms.uFlagTime;
+            shader.uniforms.uWindStrength = windUniforms.uWindStrength;
+            shader.uniforms.uFlagTopY = { value: topY };
+            shader.uniforms.uFlagHeight = { value: heightY };
+
+            shader.vertexShader = shader.vertexShader
+              .replace(
+                '#include <common>',
+                `#include <common>
+                 uniform float uFlagTime;
+                 uniform float uWindStrength;
+                 uniform float uFlagTopY;
+                 uniform float uFlagHeight;`
+              )
+              .replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                 float dropFrac = clamp((uFlagTopY - transformed.y) / max(uFlagHeight, 0.25), 0.0, 1.0);
+                 float phase = transformed.z * 2.4 + transformed.y * 5.2;
+                 float gust = 0.72 + 0.28 * sin(uFlagTime * 0.85 + transformed.z * 0.6);
+                 float waveA = sin(uFlagTime * 4.4 - phase) * 0.055;
+                 float waveB = cos(uFlagTime * 7.1 - phase * 1.65) * 0.022;
+                 float amp = dropFrac * dropFrac * uWindStrength * gust;
+                 transformed.z += (waveA + waveB) * amp;
+                 transformed.x += sin(uFlagTime * 3.6 - phase * 1.2) * 0.032 * amp;`
+              );
+          };
+          mat.customProgramCacheKey = () => `ayto-flag-wind-${topY.toFixed(2)}`;
+        }
+        mat.needsUpdate = true;
+        return mat;
+      });
+
+      node.material = Array.isArray(node.material) ? clonedMats : clonedMats[0];
+      flagMeshCount += 1;
+    });
+
+    if (flagMeshCount > 0) {
+      console.info(`[PlazaLivingDetails] Enabled real-time wind animation on ${flagMeshCount} flag cloth primitives.`);
+    }
+  }
+
+  attachRoot(initialRoot);
+
   return {
+    attachRoot,
     update(dt, elapsed, weather = 'clear') {
       windUniforms.uFlagTime.value = elapsed;
       const targetWind = weather === 'sirimiri' || weather === 'snow' ? 1.55 : 1.0;
@@ -465,11 +564,16 @@ export function createPlazaLivingDetails({ scene, root, isMobile = false } = {})
 
   let elapsed = 0;
   let isIparragirre = true;
+  let hasWavingFlags = true;
 
   return {
     group,
+    attachRoot(nextRoot) {
+      flags.attachRoot(nextRoot);
+    },
     setLocationPreset(sceneId) {
-      isIparragirre = sceneId !== 'pagoeta-plaza';
+      isIparragirre = sceneId === 'iparragirre-plaza' || !sceneId;
+      hasWavingFlags = sceneId === 'iparragirre-plaza' || sceneId === 'gernikako-arbola-plaza' || !sceneId;
       const fountainNode = group.getObjectByName('AnimatedWestFountain');
       if (fountainNode) fountainNode.visible = isIparragirre;
       activeTreeCanopies = isIparragirre ? TREE_CANOPIES_IPARRAGIRRE : TREE_CANOPIES_PAGOETA;
@@ -481,9 +585,13 @@ export function createPlazaLivingDetails({ scene, root, isMobile = false } = {})
       const weather = context.weather || 'clear';
       if (isIparragirre) {
         fountain.update(safeDt, elapsed);
+        leaves.update(safeDt, elapsed, weather);
+      } else if (group.visible) {
+        leaves.update(safeDt, elapsed, weather);
+      }
+      if (hasWavingFlags) {
         flags.update(safeDt, elapsed, weather);
       }
-      leaves.update(safeDt, elapsed, weather);
     },
     dispose() {
       fountain.dispose();

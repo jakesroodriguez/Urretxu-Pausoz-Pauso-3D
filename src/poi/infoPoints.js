@@ -231,9 +231,9 @@ const LANDMARKS_BY_SCENE = {
       tabLabel: 'Ikurriña',
       eyebrow: 'Ikurra eta Atsedengunea · Urretxu',
       subtitle: 'Iparragirreren «Gernikako Arbola» ereserkiari izena zor dion plaza eta bere Ikurriña',
-      position: [12.4, 1.55, 5.2],
+      position: [14.8, 1.55, 0.4],
       groundY: 0.0,
-      triggerRadius: 5.8,
+      triggerRadius: 6.2,
       color: '#2e8b57',
       facts: [
         { label: 'Izena', value: 'Gernikako Arbola' },

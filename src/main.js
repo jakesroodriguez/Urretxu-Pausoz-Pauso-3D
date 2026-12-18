@@ -33,7 +33,7 @@ const PRELOAD_ORDER = [
 const EXPECTED_GLB_BYTES = {
   'iparragirre-plaza': 1925420,
   'pagoeta-plaza': 4196840,
-  'gernikako-arbola-plaza': 2917904,
+  'gernikako-arbola-plaza': 3300548,
 };
 
 const SCENE_CONFIGS = {
@@ -50,8 +50,8 @@ const SCENE_CONFIGS = {
     fallbackSpawn: { position: [-2.0, 1.7, 9.8], lookAt: [1.5, 5.5, -4.0] },
   },
   'gernikako-arbola-plaza': {
-    metaUrl: './models/gernikako_arbola_metadata.json?v=4',
-    glbUrl: './models/gernikako_arbola.glb?v=4',
+    metaUrl: './models/gernikako_arbola_metadata.json?v=5',
+    glbUrl: './models/gernikako_arbola.glb?v=5',
     label: 'Gernikako Arbola Plaza',
     fallbackSpawn: { position: [1.5, 1.7, 6.0], lookAt: [-6.5, 4.5, -5.0] },
   },
@@ -254,8 +254,11 @@ async function bootstrap() {
     infoPoints?.setLocationPreset?.(sceneId);
     infoPoints?.setHidden?.(!hasInfoPoints);
 
+    plazaLivingDetails?.attachRoot?.(loadedRoot);
+    plazaLivingDetails?.setLocationPreset?.(sceneId);
+
     if (isCustomIsolated) {
-      // Hide Iparragirre/Pagoeta-specific NPCs, pets & clutter so they don't clip into custom geometry
+      // Hide Iparragirre/Pagoeta-specific NPCs, pets & fountain/leaves clutter so they don't clip into custom geometry
       voxelNpcs?.setHidden?.(true);
       if (plazaPets?.group) plazaPets.group.visible = false;
       if (plazaLivingDetails?.group) plazaLivingDetails.group.visible = false;
@@ -267,7 +270,6 @@ async function bootstrap() {
     }
     plazaPets?.setLocationPreset?.(sceneId);
     if (plazaPets?.group) plazaPets.group.visible = true;
-    plazaLivingDetails?.setLocationPreset?.(sceneId);
     if (plazaLivingDetails?.group) plazaLivingDetails.group.visible = true;
   }
 
