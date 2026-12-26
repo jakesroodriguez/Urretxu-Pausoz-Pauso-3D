@@ -584,9 +584,8 @@ function buildHyperSkyFragmentShader({ cloudSteps, lightSteps }) {
     vec3 computeNightStars(vec3 dir, float starVis) {
       if (starVis < 0.01) return vec3(0.0);
 
-      // Gentle horizon-band atmospheric softening, then full starry universe above AND below!
-      float absY = abs(dir.y);
-      float horizonFade = mix(0.28, 1.0, smoothstep(0.0, 0.22, absY));
+      // Restrict stars strictly above the horizon so ground-level gaps/doorways never glimpse below-horizon stars
+      float horizonFade = smoothstep(0.015, 0.16, dir.y);
       vec3 stars = vec3(0.0);
 
       // Two 3D spherical star layers (natural Basque night sky density, zero pole pinching)
@@ -594,7 +593,7 @@ function buildHyperSkyFragmentShader({ cloudSteps, lightSteps }) {
       stars += evalStarLayer(dir, 175.0, 0.972, 1300000.0, 0.48);
 
       // Seam-free 3D Galactic-Basis Milky Way band (ZERO atan seam, ZERO zenith pole!)
-      if (uNightFactor > 0.30 && uEnvPass < 0.5) {
+      if (uNightFactor > 0.30 && uEnvPass < 0.5 && dir.y > 0.01) {
         vec3 galAxis = normalize(vec3(0.46, 0.50, -0.73));
         vec3 galU = normalize(cross(vec3(0.0, 1.0, 0.0), galAxis));
         vec3 galV = cross(galAxis, galU);
@@ -921,8 +920,8 @@ function buildHyperSkyFragmentShader({ cloudSteps, lightSteps }) {
       // 1. Base physical Rayleigh + Mie + Ozone atmosphere
       vec3 skyCol = computeAtmosphere(dir, sunDot, sunAlign);
 
-      // 2. Realistic night stars & Milky Way ONLY at night (ZERO daytime/golden-hour stars!)
-      float starVis = smoothstep(0.25, 0.85, uNightFactor) * (1.0 - uOvercast * 0.85);
+      // 2. Realistic night stars & Milky Way ONLY on visible sky (exclude PMREM cubemap so dark iron/stone/glass never get star sparkles)
+      float starVis = smoothstep(0.25, 0.85, uNightFactor) * (1.0 - uOvercast * 0.85) * (1.0 - step(0.5, uEnvPass));
       skyCol += computeNightStars(dir, starVis);
 
       // 3. High-altitude fibrous cirrus streaks (8.8 km)

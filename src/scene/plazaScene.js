@@ -315,6 +315,12 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
     stencil: false,
     powerPreference: 'high-performance',
   });
+  // Disable synchronous per-program getShaderInfoLog/getProgramInfoLog IPC blocking
+  // unless explicitly debugging shaders (?debugShaders=1).
+  const debugShaders =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('debugShaders') === '1';
+  renderer.debug.checkShaderErrors = debugShaders;
   const qualityManager = createQualityManager(renderer);
   let qualityProfile = qualityManager.getProfile();
   let staticDprCap = Math.min(getDeviceDpr(), qualityProfile.maxDpr);
@@ -1165,12 +1171,50 @@ uniform float uTime;`
     };
   }
 
+  async function fetchGlbWithSignal(url, expectedBytes, reportProgress, signal) {
+    const resp = await fetch(url, signal ? { signal } : undefined);
+    if (!resp.ok) {
+      throw new Error(`Failed to fetch ${url} (HTTP ${resp.status})`);
+    }
+    const headerLen = Number(resp.headers?.get('content-length'));
+    const total = Number.isFinite(headerLen) && headerLen > 0 ? headerLen : expectedBytes || 12000000;
+    if (!resp.body || typeof resp.body.getReader !== 'function') {
+      const buf = await resp.arrayBuffer();
+      reportProgress(82);
+      return buf;
+    }
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let received = 0;
+    while (true) {
+      if (signal?.aborted) {
+        await reader.cancel().catch(() => {});
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        chunks.push(value);
+        received += value.byteLength;
+        reportProgress((received / Math.max(total, received)) * 84);
+      }
+    }
+    const merged = new Uint8Array(received);
+    let offset = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      merged.set(chunks[i], offset);
+      offset += chunks[i].byteLength;
+    }
+    return merged.buffer;
+  }
+
   // --- Public API: preloadPlaza / isScenePreloaded / loadPlaza ---
   async function preloadPlaza(
     glbUrl,
     metadata = null,
     sceneId = metadata?.sceneId,
-    arrayBuffer = null
+    arrayBuffer = null,
+    options = null
   ) {
     const resolvedId = sceneId || metadata?.sceneId || glbUrl;
     if (!resolvedId) {
@@ -1194,6 +1238,12 @@ uniform float uTime;`
       throw new Error('[plazaScene] preloadPlaza requires a glbUrl or ArrayBuffer.');
     }
 
+    const signal = options?.signal || null;
+    const expectedBytes = options?.expectedBytes || 0;
+    if (signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
     const inflight = (async () => {
       const loader = createSharedGLTFLoader(renderer);
       let lastReportedPct = -1;
@@ -1207,29 +1257,32 @@ uniform float uTime;`
         }
       };
 
+      const buf =
+        arrayBuffer instanceof ArrayBuffer
+          ? arrayBuffer
+          : await fetchGlbWithSignal(glbUrl, expectedBytes, reportProgress, signal);
+
+      if (signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+
+      reportProgress(88);
       const gltf = await new Promise((resolve, reject) => {
-        if (arrayBuffer instanceof ArrayBuffer) {
-          loader.parse(arrayBuffer, './models/', resolve, reject);
-          return;
-        }
-        let fallbackPct = 5;
-        loader.load(
-          glbUrl,
+        loader.parse(
+          buf,
+          './models/',
           (loaded) => {
             reportProgress(100);
             resolve(loaded);
           },
-          (xhr) => {
-            if (xhr && xhr.lengthComputable && xhr.total > 0) {
-              reportProgress((xhr.loaded / xhr.total) * 98);
-            } else {
-              fallbackPct = Math.min(94, fallbackPct + 4);
-              reportProgress(fallbackPct);
-            }
-          },
-          (err) => reject(err)
+          reject
         );
       });
+
+      if (signal?.aborted) {
+        disposeRootResources(gltf?.scene);
+        throw new DOMException('Aborted', 'AbortError');
+      }
 
       const entry = prepareLoadedPlaza(gltf, metadata, resolvedId);
       sceneCache.set(resolvedId, entry);
@@ -1251,7 +1304,7 @@ uniform float uTime;`
     return sceneCache.has(sceneId);
   }
 
-  async function loadPlaza(glbUrl, metadata = null, sceneId = metadata?.sceneId) {
+  async function loadPlaza(glbUrl, metadata = null, sceneId = metadata?.sceneId, options = null) {
     const resolvedId = sceneId || metadata?.sceneId || glbUrl;
     if (!glbUrl && !sceneCache.has(resolvedId)) {
       throw new Error('[plazaScene] loadPlaza requires a valid glbUrl.');
@@ -1275,7 +1328,7 @@ uniform float uTime;`
     hasVoxelSunInModel = false;
 
     if (!sceneCache.has(resolvedId)) {
-      await preloadPlaza(glbUrl, metadata, resolvedId);
+      await preloadPlaza(glbUrl, metadata, resolvedId, null, options);
     }
 
     const entry = sceneCache.get(resolvedId);
@@ -1591,6 +1644,23 @@ uniform float uTime;`
     return qualityProfile;
   }
 
+  async function compileSceneAsync() {
+    const prevTarget = renderer.getRenderTarget();
+    const postTarget = postProcessing?.getRenderTarget?.() || null;
+    if (postTarget) {
+      renderer.setRenderTarget(postTarget);
+    }
+    try {
+      if (typeof renderer.compileAsync === 'function') {
+        await renderer.compileAsync(scene, camera);
+      } else {
+        renderer.compile(scene, camera);
+      }
+    } finally {
+      renderer.setRenderTarget(prevTarget);
+    }
+  }
+
   return {
     scene,
     camera,
@@ -1598,6 +1668,7 @@ uniform float uTime;`
     loadPlaza,
     preloadPlaza,
     isScenePreloaded,
+    compileSceneAsync,
     setTimeHour,
     setTimeLive,
     getTimeHour,

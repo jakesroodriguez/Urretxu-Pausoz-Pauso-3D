@@ -380,8 +380,14 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
     };
 
     if (entering) {
-      ctaTextEl.textContent = 'KARGATZEN…';
-      setMarkerStatus('KARGATZEN…');
+      const enteringTxt = pct > 0 && pct < 100 ? `KARGATZEN · ${pct}%` : 'KARGATZEN…';
+      ctaTextEl.textContent = enteringTxt;
+      markerEls.forEach((marker) => {
+        const sub = marker.querySelector('[data-marker-status]');
+        if (!sub) return;
+        const isCurrent = marker.dataset.regionId === activeKey;
+        sub.textContent = isCurrent ? enteringTxt : '3D · SARTU ↗';
+      });
     } else if (loadReady) {
       ctaTextEl.textContent =
         activeKey === 'pagoeta'

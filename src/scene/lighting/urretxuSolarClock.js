@@ -240,36 +240,36 @@ export function evaluateUrretxuSolarState(hourFloat, sceneLightPreset, targetSta
 
   targetState.sunsetFactor = Math.max(0.45 * (1.0 - nightFactor), horizonGoldenBell * (1.0 - nightFactor * 0.5));
   targetState.nightFactor = nightFactor;
-  targetState.envIntensity = THREE.MathUtils.lerp(0.64, 0.16, nightFactor);
+  targetState.envIntensity = THREE.MathUtils.lerp(0.64, 0.34, nightFactor);
 
   // Key directional light: zero-flicker smooth handoff between sun & moon near -1.5 deg!
   const sunFadeOut = smoothstep(-2.0, 2.5, sunElevDeg);
   const moonFadeIn = smoothstep(-0.5, -5.0, sunElevDeg) * smoothstep(-4.0, 12.0, moonElevDeg);
   const baseKeyInt = sceneLightPreset?.keyIntensity ?? 3.25;
   const sunIntensity = baseKeyInt * (0.72 + 0.28 * dayPresence) * sunFadeOut;
-  const moonIntensity = 0.42 * moonFadeIn;
+  const moonIntensity = 0.46 * moonFadeIn;
 
   if (useMoonAsLight) {
     targetState.keyColor.copy(C_KEY_NIGHT);
-    targetState.keyIntensity = Math.max(0.14, moonIntensity);
+    targetState.keyIntensity = Math.max(0.26, moonIntensity);
   } else {
     targetState.keyColor.copy(C_KEY_DAY).lerp(C_KEY_GOLD, goldenBias);
-    targetState.keyIntensity = Math.max(0.12, sunIntensity);
+    targetState.keyIntensity = Math.max(0.18, sunIntensity);
   }
 
   targetState.hemiSky.copy(C_HEMI_SKY_DAY).lerp(C_HEMI_SKY_GOLD, goldenBias).lerp(C_HEMI_SKY_NIGHT, nightFactor);
   targetState.hemiGround.copy(C_HEMI_GND_DAY).lerp(C_HEMI_GND_GOLD, goldenBias).lerp(C_HEMI_GND_NIGHT, nightFactor);
-  targetState.hemiIntensity = THREE.MathUtils.lerp(sceneLightPreset?.hemiIntensity ?? 0.58, 0.20, nightFactor);
+  targetState.hemiIntensity = THREE.MathUtils.lerp(sceneLightPreset?.hemiIntensity ?? 0.58, 0.36, nightFactor);
 
   targetState.fillColor.copy(C_FILL_DAY).lerp(C_FILL_GOLD, goldenBias).lerp(C_FILL_NIGHT, nightFactor);
-  targetState.fillIntensity = THREE.MathUtils.lerp(sceneLightPreset?.fillIntensity ?? 0.22, 0.10, nightFactor);
+  targetState.fillIntensity = THREE.MathUtils.lerp(sceneLightPreset?.fillIntensity ?? 0.22, 0.16, nightFactor);
   if (sceneLightPreset?.fillPos) {
     targetState.fillPos.copy(sceneLightPreset.fillPos);
   }
 
   targetState.fogColor.copy(C_FOG_DAY).lerp(C_FOG_GOLD, goldenBias).lerp(C_FOG_NIGHT, nightFactor);
   targetState.fogDensity = THREE.MathUtils.lerp(0.0024 + 0.0012 * horizonGoldenBell, 0.0062, nightFactor);
-  targetState.exposure = THREE.MathUtils.lerp(1.02, 0.90, nightFactor);
+  targetState.exposure = THREE.MathUtils.lerp(1.02, 0.98, nightFactor);
 
   targetState.lanternLightIntensity = 3.8 * duskRamp;
   targetState.lanternEmissiveIntensity = 0.22 + 1.45 * duskRamp;
@@ -295,7 +295,7 @@ export function evaluateUrretxuSolarState(hourFloat, sceneLightPreset, targetSta
     categoricalMode,
     // Volumetric god rays peak cleanly during sunlit & golden hours
     godRayStrength: (1.0 - nightFactor) * (0.35 + 0.65 * horizonGoldenBell) * smoothstep(0.5, 5.5, sunElevDeg),
-    sunBounceStrength: (1.0 - nightFactor * 0.85) * (0.65 + 0.45 * goldenBias),
+    sunBounceStrength: (1.0 - smoothstep(0.0, 0.85, nightFactor)) * (0.65 + 0.45 * goldenBias),
     nightGiStrength: duskRamp,
     skyWorldDir: s.sunDir.clone(),
   };

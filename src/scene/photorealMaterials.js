@@ -32,32 +32,36 @@ export function installPcssShadowShaderChunk() {
 \t\t\tvec2 texelSize = vec2( 1.0 ) / shadowMapSize;
 \t\t\tif ( shadowRadius > 1.85 ) {
 \t\t\t\tfloat ignPhi = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
-\t\t\t\tvec2 searchRad = texelSize * shadowRadius * 2.4;
+\t\t\t\tvec2 searchRad = texelSize * shadowRadius * 2.2;
+\t\t\t\tvec2 disk[6];
+\t\t\t\tdisk[0] = vec2( 0.289,  0.000);
+\t\t\t\tdisk[1] = vec2(-0.368,  0.337);
+\t\t\t\tdisk[2] = vec2( 0.056, -0.643);
+\t\t\t\tdisk[3] = vec2( 0.530,  0.536);
+\t\t\t\tdisk[4] = vec2(-0.829, -0.209);
+\t\t\t\tdisk[5] = vec2( 0.340, -0.780);
 \t\t\t\tfloat blockerSum = 0.0;
 \t\t\t\tfloat blockers = 0.0;
-\t\t\t\tfor ( int bi = 0; bi < 8; bi ++ ) {
-\t\t\t\t\tfloat bAng = float( bi ) * 2.3999632 + 0.35;
-\t\t\t\t\tfloat bRad = sqrt( ( float( bi ) + 0.5 ) / 8.0 );
-\t\t\t\t\tvec2 bOff = vec2( cos( bAng ), sin( bAng ) ) * bRad * searchRad;
-\t\t\t\t\tfloat zMap = unpackRGBAToDepth( texture2D( shadowMap, clamp( shadowCoord.xy + bOff, vec2( 0.001 ), vec2( 0.999 ) ) ) );
+\t\t\t\tfor ( int bi = 0; bi < 4; bi ++ ) {
+\t\t\t\t\tfloat zMap = unpackRGBAToDepth( texture2D( shadowMap, clamp( shadowCoord.xy + disk[bi] * searchRad, vec2( 0.001 ), vec2( 0.999 ) ) ) );
 \t\t\t\t\tif ( zMap < shadowCoord.z - 0.0014 ) {
 \t\t\t\t\t\tblockerSum += zMap;
 \t\t\t\t\t\tblockers += 1.0;
 \t\t\t\t\t}
 \t\t\t\t}
-\t\t\t\tfloat blockerBlend = smoothstep( 0.0, 2.0, blockers );
+\t\t\t\tfloat blockerBlend = smoothstep( 0.0, 1.5, blockers );
 \t\t\t\tfloat avgBlocker = blockers > 0.5 ? ( blockerSum / blockers ) : shadowCoord.z;
 \t\t\t\tfloat distRatio = clamp( ( shadowCoord.z - avgBlocker ) / max( avgBlocker, 0.08 ), 0.0, 0.14 );
-\t\t\t\tvec2 penumbra = texelSize * mix( 1.15, clamp( 1.20 + distRatio * 42.0 * shadowRadius, 1.20, 4.8 ), blockerBlend );
-\t\t\t\tfloat pcfSum = 0.0;
+\t\t\t\tvec2 penumbra = texelSize * mix( 1.15, clamp( 1.20 + distRatio * 42.0 * shadowRadius, 1.20, 4.6 ), blockerBlend );
 \t\t\t\tfloat diskSpin = 0.24 * ignPhi * blockerBlend;
-\t\t\t\tfor ( int si = 0; si < 12; si ++ ) {
-\t\t\t\t\tfloat sAng = float( si ) * 2.3999632 + diskSpin;
-\t\t\t\t\tfloat sRad = sqrt( ( float( si ) + 0.5 ) / 12.0 );
-\t\t\t\t\tvec2 sOff = vec2( cos( sAng ), sin( sAng ) ) * sRad * penumbra;
-\t\t\t\t\tpcfSum += texture2DCompare( shadowMap, clamp( shadowCoord.xy + sOff, vec2( 0.001 ), vec2( 0.999 ) ), shadowCoord.z );
+\t\t\t\tfloat cs = cos( diskSpin );
+\t\t\t\tfloat sn = sin( diskSpin );
+\t\t\t\tfloat pcfSum = 0.0;
+\t\t\t\tfor ( int si = 0; si < 6; si ++ ) {
+\t\t\t\t\tvec2 rd = vec2( disk[si].x * cs - disk[si].y * sn, disk[si].x * sn + disk[si].y * cs );
+\t\t\t\t\tpcfSum += texture2DCompare( shadowMap, clamp( shadowCoord.xy + rd * penumbra, vec2( 0.001 ), vec2( 0.999 ) ), shadowCoord.z );
 \t\t\t\t}
-\t\t\t\tshadow = pcfSum * ( 1.0 / 12.0 );
+\t\t\t\tshadow = pcfSum * 0.166667;
 \t\t\t\tfloat edgeX = smoothstep( 0.0, 0.035, shadowCoord.x ) * smoothstep( 1.0, 0.965, shadowCoord.x );
 \t\t\t\tfloat edgeY = smoothstep( 0.0, 0.035, shadowCoord.y ) * smoothstep( 1.0, 0.965, shadowCoord.y );
 \t\t\t\tshadow = mix( 1.0, shadow, edgeX * edgeY );
@@ -125,7 +129,7 @@ function classifyMaterial(matName, mat) {
   if (/forja|antracita|acero|persiana|chapa|drenaje|hierro|barandilla|silla|poltsa|reciclaje_antracita/i.test(n)) {
     return 'metal_forged';
   }
-  if (/copa|hojas|topiario|matorral|arbusto/i.test(n)) return 'foliage';
+  if (/copa|hojas|topiario|matorral|arbusto|geranio|flora/i.test(n)) return 'foliage';
   if (/cesped|hierba|tierra|monte|ladera/i.test(n)) return 'grass_earth';
   return 'plaster_stucco';
 }
@@ -146,19 +150,30 @@ function injectHyperrealShader(mat, archetype, sharedUniforms, options) {
   const hasMap = Boolean(mat.map);
   const useHex = Boolean(options.hexTiling && hasMap && STOCHASTIC_ARCHETYPES.has(archetype));
   const useMicro = Boolean(options.microDetail && sharedUniforms.uMicroDetailTex.value);
-  const useStoneMicro =
+  const isStoneMicro =
     archetype === 'stone_ashlar' ||
     archetype === 'paving_stone' ||
     archetype === 'brick' ||
     archetype === 'terracotta_roof' ||
     archetype === 'slate_roof';
-  const isHorizontalPaving = archetype === 'paving_stone' || archetype === 'grass_earth';
-  const isGlass = archetype === 'glass_window' && !mat.transparent;
+  const isGlass = archetype === 'glass_window' && !mat.transparent && !hasMap;
   const isFoliage = archetype === 'foliage';
+  const isSignOrArt = Boolean(options.isSignOrArt);
+  const isLitShopfront = Boolean(options.isLitShopfront);
+  const isForgedMetal = archetype === 'metal_forged';
+  const skipNightRig = isFoliage || archetype === 'water';
 
-  const strengthAlbedo = hasMap ? 0.065 : 0.13;
-  const strengthRough = hasMap ? 0.06 : 0.11;
-  const cacheKey = `pr_v3_${options.tier}_${hasMap ? 1 : 0}_${useHex ? 1 : 0}_${useMicro ? 1 : 0}_${useStoneMicro ? 1 : 0}_${isGlass ? 1 : 0}_${isFoliage ? 1 : 0}`;
+  const strengthAlbedo = isSignOrArt ? 0.0 : hasMap ? 0.065 : 0.13;
+  const strengthRough = isSignOrArt ? 0.0 : hasMap ? 0.06 : 0.11;
+  const prParamsVec = new THREE.Vector4(
+    strengthAlbedo,
+    isStoneMicro ? 0.0 : 1.0,
+    strengthRough,
+    isForgedMetal ? 2.0 : isLitShopfront ? 1.0 : 0.0
+  );
+
+  // Consolidate shader variants across micro/sign/shopfront/wetness differences via uPrParams
+  const cacheKey = `pr_v5_${options.tier}_${useHex ? 1 : 0}_${useMicro ? 1 : 0}_${isGlass ? 1 : 0}_${isFoliage ? 1 : 0}_${skipNightRig ? 1 : 0}`;
   mat.customProgramCacheKey = () => cacheKey;
 
   mat.onBeforeCompile = (shader) => {
@@ -167,6 +182,7 @@ function injectHyperrealShader(mat, archetype, sharedUniforms, options) {
     shader.uniforms.uNightGlow = sharedUniforms.uNightGlow;
     shader.uniforms.uTime = sharedUniforms.uTime;
     shader.uniforms.uMicroDetailTex = sharedUniforms.uMicroDetailTex;
+    shader.uniforms.uPrParams = { value: prParamsVec };
 
     // 3-Band GI + Photometric IES + Storefront Rect Area Emitters
     const rigUniforms = sharedUniforms.rigUniforms;
@@ -221,6 +237,7 @@ uniform float uWetness;
 uniform float uNightGlow;
 uniform float uTime;
 uniform sampler2D uMicroDetailTex;
+uniform vec4 uPrParams;
 uniform sampler2D uIesLut;
 uniform float uNightGiStrength;
 uniform float uSunBounceStrength;
@@ -337,18 +354,20 @@ vec3 prEvalRectSpill(
   float rangeFade = 1.0 - smoothstep(7.5, 11.8, dist);
   float irradiance = emitCos * recvCos * falloff * rangeFade;
 
-  // Specular reflection ray on rectangle (glowing shop window streak on wet flagstones!)
-  vec3 reflDir = reflect(-viewDir, worldNorm);
-  float reflDen = dot(reflDir, lNorm);
-  if (reflDen < -0.02) {
-    float tHit = dot(lPos - worldPos, lNorm) / reflDen;
-    if (tHit > 0.0 && tHit < 14.0) {
-      vec3 hitPt = worldPos + reflDir * tHit - lPos;
-      float du = max(0.0, abs(dot(hitPt, lRight)) - hw);
-      float dv = max(0.0, abs(dot(hitPt, lUp)) - hh);
-      float rectDist = length(vec2(du, dv)) / max(0.18, rough * tHit * 0.55);
-      float specPeak = exp(-rectDist * rectDist * 1.8) * mix(0.95, 0.06, clamp(rough, 0.04, 0.95));
-      outSpec = colH.rgb * specPeak * intensity * rangeFade * 0.42;
+  // Specular reflection ray on rectangle (glowing shop window streak on wet flagstones / glossy glass only)
+  if (worldNorm.y > 0.55 || rough < 0.34) {
+    vec3 reflDir = reflect(-viewDir, worldNorm);
+    float reflDen = dot(reflDir, lNorm);
+    if (reflDen < -0.02) {
+      float tHit = dot(lPos - worldPos, lNorm) / reflDen;
+      if (tHit > 0.0 && tHit < 14.0) {
+        vec3 hitPt = worldPos + reflDir * tHit - lPos;
+        float du = max(0.0, abs(dot(hitPt, lRight)) - hw);
+        float dv = max(0.0, abs(dot(hitPt, lUp)) - hh);
+        float rectDist = length(vec2(du, dv)) / max(0.18, rough * tHit * 0.55);
+        float specPeak = exp(-rectDist * rectDist * 1.8) * mix(0.95, 0.06, clamp(rough, 0.04, 0.95));
+        outSpec = colH.rgb * specPeak * intensity * rangeFade * 0.42;
+      }
     }
   }
 
@@ -367,26 +386,20 @@ vec3 prEvalRectSpill(
     }
 
     if (isGlass) {
-      // Subtle 3D parallax interior depth behind architectural windows
+      // Subtle cool interior tint on untextured matte/dark architectural windows without wavy distortion
       frag = frag.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
 {
-  vec3 dCam = prWorldPos - cameraPosition;
-  vec3 viewRay = length(dCam) > 1e-4 ? normalize(dCam) : vec3(0.0, 0.0, -1.0);
-  vec3 roomCoord = fract(prWorldPos * vec3(0.45, 0.36, 0.45));
-  vec2 winCell = fract(roomCoord.xz + roomCoord.y * 0.25);
-  float curtain = 0.5 + 0.5 * sin(winCell.x * 18.0 + prWorldPos.y * 2.0);
-  float depthShade = mix(0.28, 0.92, smoothstep(0.08, 0.85, roomCoord.y));
-  vec3 interiorCol = mix(vec3(0.08, 0.10, 0.14), vec3(0.55, 0.44, 0.32), curtain * 0.45 + uNightGlow * 0.55);
-  diffuseColor.rgb = mix(diffuseColor.rgb, interiorCol * depthShade, 0.58);
+  vec3 interiorCol = mix(vec3(0.06, 0.08, 0.12), vec3(0.32, 0.24, 0.16), uNightGlow * 0.45);
+  diffuseColor.rgb = mix(diffuseColor.rgb, interiorCol, 0.42);
 }`
       );
     } else {
       frag = frag.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-{
+if (uPrParams.x > 0.001) {
   float prMacro = prNoise3(prWorldPos * 0.22);
   float prMid = prNoise3(prWorldPos * 1.55);
   float prMicro = prNoise3(prWorldPos * 9.20);
@@ -399,10 +412,10 @@ vec3 prEvalRectSpill(
   float prHemiShade = mix(0.86, 1.04, smoothstep(-0.7, 0.55, prWorldNormal.y));
 
   vec3 prTint = mix(vec3(0.96, 0.97, 1.02), vec3(1.03, 1.00, 0.96), prMacro);
-  diffuseColor.rgb *= prTint * (1.0 + prVar * ${strengthAlbedo.toFixed(3)}) * prContact * prHemiShade;
+  diffuseColor.rgb *= prTint * (1.0 + prVar * uPrParams.x) * prContact * prHemiShade;
 
   if (uWetness > 0.001) {
-    float wetPorosity = ${isHorizontalPaving ? '0.42' : '0.30'};
+    float wetPorosity = mix(0.30, 0.42, step(0.65, abs(prWorldNormal.y)));
     diffuseColor.rgb = mix(diffuseColor.rgb, pow(max(diffuseColor.rgb, vec3(0.001)), vec3(1.0 + wetPorosity)), uWetness);
   }
 }`
@@ -425,7 +438,7 @@ vec3 prEvalRectSpill(
         ? prWorldPos.xz
         : (abs(prWorldNormal.x) > 0.65 ? prWorldPos.zy : prWorldPos.xy);
       vec4 mdSample = texture2D(uMicroDetailTex, triUv * 4.5);
-      vec2 mxy = (${useStoneMicro ? 'mdSample.rg' : 'mdSample.ba'}) * 2.0 - 1.0;
+      vec2 mxy = mix(mdSample.rg, mdSample.ba, uPrParams.y) * 2.0 - 1.0;
       float mz = sqrt(max(0.001, 1.0 - dot(mxy, mxy)));
       vec3 microN = normalize(vec3(mxy * (0.24 * gain), mz));
       vec3 safeBaseN = length(normal) > 1e-4 && all(lessThanEqual(abs(normal), vec3(65504.0))) ? normalize(normal) : vec3(0.0, 0.0, 1.0);
@@ -437,18 +450,20 @@ vec3 prEvalRectSpill(
     }
 
     // Inject Analytical Storefront Spill & IES Photometric Streetlamps/Uplights right before AO modulation
-    frag = frag.replace(
-      '#include <lights_fragment_end>',
-      `#include <lights_fragment_end>
+    if (!skipNightRig) {
+      frag = frag.replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
 if (uNightGiStrength > 0.015) {
   vec3 wView = normalize(cameraPosition - prWorldPos);
+  vec3 prEffNormal = normalize(prWorldNormal * faceDirection);
   vec3 accDiff = vec3(0.0);
   vec3 accSpec = vec3(0.0);
 
   for (int si = 0; si < ${MAX_STOREFRONT_EMITTERS}; si++) {
     if (si >= uStoreCount) break;
     vec3 sfSpec = vec3(0.0);
-    accDiff += prEvalRectSpill(prWorldPos, prWorldNormal, wView, material.roughness, uStorePosInt[si], uStoreNormW[si], uStoreColH[si], sfSpec);
+    accDiff += prEvalRectSpill(prWorldPos, prEffNormal, wView, material.roughness, uStorePosInt[si], uStoreNormW[si], uStoreColH[si], sfSpec);
     accSpec += sfSpec;
   }
 
@@ -462,20 +477,21 @@ if (uNightGiStrength > 0.015) {
     if (d2 < maxR * maxR) {
       float d = sqrt(max(d2, 0.36));
       vec3 L = toL / d;
-      float downCos = clamp(-L.y, -0.9999, 0.9999);
-      float thetaNorm = acos(downCos) * 0.31830988; // / PI -> [0..1]
-      float ies = texture2D(uIesLut, vec2(thetaNorm, 0.5)).r;
-      float ndl = max(dot(prWorldNormal, L), 0.0);
+      float downCos = clamp(-L.y, -1.0, 1.0);
+      float ies = texture2D(uIesLut, vec2((1.0 - downCos) * 0.5, 0.5)).r;
+      float ndl = max(dot(prEffNormal, L), 0.0);
       float att = (lColInt.a / (1.0 + d2 * 0.34)) * (1.0 - smoothstep(maxR * 0.62, maxR, d));
       accDiff += lColInt.rgb * ies * ndl * att * 0.38;
 
-      vec3 halfVec = L + wView;
-      float hLen2 = dot(halfVec, halfVec);
-      vec3 H = hLen2 > 1e-4 ? halfVec * inversesqrt(hLen2) : prWorldNormal;
-      float nh = max(dot(prWorldNormal, H), 0.0);
-      float glossPow = mix(64.0, 8.0, clamp(material.roughness, 0.06, 0.96));
-      float sp = nh > 0.001 ? pow(nh, glossPow) * mix(0.45, 0.03, material.roughness) : 0.0;
-      accSpec += lColInt.rgb * ies * sp * att * 0.35;
+      if (uPrParams.w < 1.5 && material.roughness < 0.60) {
+        vec3 halfVec = L + wView;
+        float hLen2 = dot(halfVec, halfVec);
+        vec3 H = hLen2 > 1e-4 ? halfVec * inversesqrt(hLen2) : prEffNormal;
+        float nh = max(dot(prEffNormal, H), 0.0);
+        float glossPow = mix(64.0, 8.0, clamp(material.roughness, 0.06, 0.96));
+        float sp = nh > 0.001 ? pow(nh, glossPow) * mix(0.45, 0.03, material.roughness) : 0.0;
+        accSpec += lColInt.rgb * ies * sp * att * 0.35;
+      }
     }
   }
 
@@ -489,22 +505,23 @@ if (uNightGiStrength > 0.015) {
     if (d2 < maxR * maxR) {
       float d = sqrt(max(d2, 0.25));
       vec3 beamDir = toFrag / d;
-      float spotCos = clamp(dot(beamDir, normalize(uDirInt.xyz)), -0.9999, 0.9999);
-      float thetaNorm = acos(spotCos) * 0.31830988;
-      float ies = texture2D(uIesLut, vec2(thetaNorm, 0.5)).b;
-      float ndl = max(dot(prWorldNormal, -beamDir), 0.0);
-      float att = (uDirInt.w / (1.0 + d2 * 0.06)) * (1.0 - smoothstep(maxR * 0.68, maxR, d));
-      accDiff += vec3(1.0, 0.78, 0.48) * ies * ndl * att * 0.85;
+      float spotCos = clamp(dot(beamDir, normalize(uDirInt.xyz)), -1.0, 1.0);
+      float ies = texture2D(uIesLut, vec2((1.0 - spotCos) * 0.5, 0.5)).b;
+      float ndl = max(dot(prEffNormal, -beamDir), 0.0);
+      float att = (uDirInt.w / (1.0 + d2 * 0.035)) * (1.0 - smoothstep(maxR * 0.68, maxR, d));
+      accDiff += vec3(1.0, 0.82, 0.54) * ies * ndl * att * 1.12;
     }
   }
 
   reflectedLight.directDiffuse += diffuseColor.rgb * min(accDiff, vec3(3.0)) * uNightGiStrength;
-  reflectedLight.directSpecular += min(accSpec, vec3(1.2)) * uNightGiStrength;
+  if (uPrParams.w < 1.5 && material.roughness < 0.60) {
+    reflectedLight.directSpecular += min(accSpec, vec3(1.2)) * uNightGiStrength;
+  }
 }`
-    );
+      );
+    }
 
     // 3-Band Cycles GI modulation (R = Sky AO handled by aomap_fragment, G = Sun Bounce GI, B = Night GI)
-    const isGlassArchetype = archetype === 'glass_window';
     frag = frag.replace(
       '#include <aomap_fragment>',
       `#include <aomap_fragment>
@@ -523,12 +540,14 @@ if (uNightGiStrength > 0.015) {
     frag = frag.replace(
       '#include <opaque_fragment>',
       `#include <opaque_fragment>
-${isGlassArchetype ? `if (uNightGiStrength > 0.01 && uUpperDeckY < -900.0 && prWorldPos.x > 13.8 && prWorldPos.x < 21.8 && prWorldPos.y > 0.04 && prWorldPos.y < 3.45 && prWorldPos.z > -10.2 && prWorldPos.z < -8.8) {
-  float bayGrad = mix(0.85, 0.35, clamp((prWorldPos.y - 0.1) / 3.2, 0.0, 1.0));
-  vec3 warmLobby = vec3(0.46, 0.34, 0.21) * bayGrad + diffuseColor.rgb * vec3(1.15, 0.96, 0.72) * 0.85;
-  gl_FragColor.rgb += warmLobby * uNightGiStrength;
+if (uPrParams.w > 0.5) {
+  // Luma-masked interior storefront glow so dark steel frames/mullions stay crisp black at night
+  float sfLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  float sfMask = smoothstep(0.11, 0.45, sfLuma);
+  float sfGain = (0.06 + 0.62 * uNightGlow) * sfMask;
+  gl_FragColor.rgb += diffuseColor.rgb * vec3(1.04, 0.94, 0.80) * sfGain;
 }
-` : ''}if (!all(lessThanEqual(abs(gl_FragColor.rgb), vec3(65504.0)))) {
+if (!all(lessThanEqual(abs(gl_FragColor.rgb), vec3(65504.0)))) {
   gl_FragColor.rgb = vec3(0.0);
 } else {
   gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(12.0));
@@ -538,9 +557,12 @@ ${isGlassArchetype ? `if (uNightGiStrength > 0.01 && uUpperDeckY < -900.0 && prW
     frag = frag.replace(
       '#include <roughnessmap_fragment>',
       `#include <roughnessmap_fragment>
-{
+if (uPrParams.w > 1.5) {
+  roughnessFactor = max(roughnessFactor, 0.78);
+}
+if (uPrParams.z > 0.001) {
   float prRoughNoise = prNoise3(prWorldPos * 1.45 + vec3(4.2, 1.7, 8.9));
-  roughnessFactor = clamp(roughnessFactor + (prRoughNoise - 0.5) * ${strengthRough.toFixed(3)}, 0.04, 0.99);
+  roughnessFactor = clamp(roughnessFactor + (prRoughNoise - 0.5) * uPrParams.z, 0.04, 0.99);
   if (uWetness > 0.001) {
     float puddleNoise = prNoise3(prWorldPos * 0.42 + vec3(9.1, 0.0, 3.7));
     float isUp = smoothstep(0.88, 0.97, prWorldNormal.y);
@@ -673,19 +695,27 @@ export function createPhotorealMaterialEngine(renderer, { isMobile = false, qual
         }
 
         if (archetype === 'photo_sign') {
-          if (/escaparate|vidrio_polita|aspace_entrada_vidrio/i.test(mat.name || '')) {
-            if (!mat.emissiveMap && mat.map) {
-              mat.emissiveMap = mat.map;
-            }
-            if (mat.emissive) {
-              mat.emissive.set('#FFEAD0');
-            }
-            mat.userData.__sfEmBase = 0.14;
-            mat.userData.__sfEmGain = 0.88;
+          const isLitShopfront = /escaparate|vidrio_polita|aspace_entrada_vidrio/i.test(mat.name || '');
+          const isSelfLitSign = /ikastola_rotulo/i.test(mat.name || '');
+          if (isLitShopfront) {
+            mat.emissiveMap = null;
+            mat.emissiveIntensity = 0;
+          } else if (isSelfLitSign && mat.map) {
+            mat.emissiveMap = mat.map;
+            mat.emissive.set('#EAF0F8');
+            mat.userData.__sfEmBase = 0.05;
+            mat.userData.__sfEmGain = 0.34;
             shopfrontMaterials.push(mat);
-            if ('emissiveIntensity' in mat) {
-              mat.emissiveIntensity = 0.14 + 0.88 * sharedUniforms.uNightGlow.value;
-            }
+            mat.emissiveIntensity = 0.05 + 0.34 * sharedUniforms.uNightGlow.value;
+          }
+          if (!mat.transparent) {
+            injectHyperrealShader(mat, archetype, sharedUniforms, {
+              tier: activeTier,
+              hexTiling: false,
+              microDetail: false,
+              isSignOrArt: true,
+              isLitShopfront,
+            });
           }
           mat.needsUpdate = true;
           continue;
@@ -694,25 +724,27 @@ export function createPhotorealMaterialEngine(renderer, { isMobile = false, qual
         if (archetype === 'glass_window') {
           mat.roughness = mat.transparent ? 0.05 : 0.04;
           mat.metalness = 0.16;
-          if (/aspace_vidrio_oscuro|aspace_vidrio_menta|aspace_entrada_vidrio/i.test(mat.name || '')) {
-            if (!mat.emissiveMap && mat.map) {
-              mat.emissiveMap = mat.map;
-            }
-            if (mat.emissive) {
-              mat.emissive.set(/menta/i.test(mat.name || '') ? '#D8F5E8' : '#FFE2B8');
-            }
-            mat.userData.__sfEmBase = 0.04;
-            mat.userData.__sfEmGain = /entrada/i.test(mat.name || '') ? 0.72 : 0.42;
+          const isAspaceEntrada = /aspace_entrada_vidrio/i.test(mat.name || '');
+          const isAspaceOscuro = /aspace_vidrio_oscuro/i.test(mat.name || '');
+          if (isAspaceEntrada && mat.map) {
+            // Transparent ASPACE lobby glass needs interior illuminated glow at night
+            mat.emissiveMap = mat.map;
+            mat.emissive.set('#FFE4BE');
+            mat.userData.__sfEmBase = 0.14;
+            mat.userData.__sfEmGain = 0.78;
             shopfrontMaterials.push(mat);
-            if ('emissiveIntensity' in mat) {
-              mat.emissiveIntensity = 0.04 + mat.userData.__sfEmGain * sharedUniforms.uNightGlow.value;
-            }
+            mat.emissiveIntensity = 0.14 + 0.78 * sharedUniforms.uNightGlow.value;
+          } else if (isAspaceOscuro) {
+            mat.emissiveMap = null;
+            mat.emissiveIntensity = 0;
           }
           if (!mat.transparent) {
             injectHyperrealShader(mat, archetype, sharedUniforms, {
               tier: activeTier,
               hexTiling: false,
               microDetail: false,
+              isSignOrArt: Boolean(mat.map),
+              isLitShopfront: isAspaceOscuro,
             });
           }
           mat.needsUpdate = true;
@@ -723,13 +755,23 @@ export function createPhotorealMaterialEngine(renderer, { isMobile = false, qual
           mat.roughness = 0.045;
           mat.metalness = 0.08;
           if (mat.normalMap) waterNormalRef = mat.normalMap;
+          injectHyperrealShader(mat, archetype, sharedUniforms, {
+            tier: activeTier,
+            hexTiling: false,
+            microDetail: false,
+            isSignOrArt: true,
+            isLitShopfront: false,
+          });
           mat.needsUpdate = true;
           continue;
         }
 
         if (archetype === 'metal_forged') {
-          mat.metalness = Math.max(mat.metalness ?? 0.5, 0.72);
-          mat.roughness = Math.min(mat.roughness ?? 0.5, 0.38);
+          mat.metalness = 0.26;
+          mat.roughness = 0.90;
+          if ('envMapIntensity' in mat) {
+            mat.envMapIntensity = 0.28;
+          }
         } else if (archetype === 'metal_polished') {
           mat.metalness = Math.max(mat.metalness ?? 0.7, 0.86);
           mat.roughness = Math.min(mat.roughness ?? 0.35, 0.24);

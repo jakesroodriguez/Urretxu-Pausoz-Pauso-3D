@@ -1,23 +1,24 @@
 import * as THREE from 'three';
 
-export const MAX_STOREFRONT_EMITTERS = 10;
-export const MAX_IES_LANTERNS = 12;
+export const MAX_STOREFRONT_EMITTERS = 6;
+export const MAX_IES_LANTERNS = 10;
 export const MAX_ARCH_UPLIGHTS = 4;
 
 /**
- * Generates a 256x1 RGBA DataTexture storing 3 real photometric IES radial profiles:
+ * Generates a 256x1 RGBA DataTexture storing 3 real photometric IES radial profiles
+ * indexed linearly by u = (1.0 - cos(theta)) * 0.5 in [0..1] (zero shader acos!):
  *   R: Streetlamp Type-III glass globe + top cap cutoff (ring + warm ground pool)
  *   G: Arcade pendant downward architectural beam (Arkupeak vaults)
- *   B: Facade grazing asymmetric uplight (San Martin & Pagoeta church towers)
+ *   B: Facade grazing asymmetric uplight (San Martin & Pagoeta church/mural/ikastola)
  */
 export function createIesPhotometricTexture() {
   const width = 256;
   const data = new Uint8Array(width * 4);
 
   for (let i = 0; i < width; i += 1) {
-    // u = 0 -> nadir (0 deg straight down), u = 1 -> zenith (180 deg straight up)
     const u = i / (width - 1);
-    const thetaDeg = u * 180.0;
+    const cosTheta = Math.max(-1.0, Math.min(1.0, 1.0 - 2.0 * u));
+    const thetaDeg = THREE.MathUtils.radToDeg(Math.acos(cosTheta));
 
     // R: Lantern IES (soft peak at 38..62 deg under shade, smooth cap cutoff above 92 deg)
     const downDiff = Math.max(0.0, Math.cos(THREE.MathUtils.degToRad(Math.min(thetaDeg, 90))));
@@ -30,9 +31,9 @@ export function createIesPhotometricTexture() {
     const archCut = 1.0 - THREE.MathUtils.smoothstep(thetaDeg, 46.0, 74.0);
     const arcadeIes = Math.min(1.0, archCone * archCut);
 
-    // B: Church Facade Grazing Uplight IES (focused 0..42 deg spot beam)
-    const upSpot = Math.pow(Math.max(0.0, Math.cos(THREE.MathUtils.degToRad(Math.min(thetaDeg * 2.1, 90)))), 2.4);
-    const upCut = 1.0 - THREE.MathUtils.smoothstep(thetaDeg, 30.0, 52.0);
+    // B: Church & Architectural Facade Uplight IES (graceful 0..60 deg wash)
+    const upSpot = Math.pow(Math.max(0.0, Math.cos(THREE.MathUtils.degToRad(Math.min(thetaDeg * 1.50, 90)))), 1.6);
+    const upCut = 1.0 - THREE.MathUtils.smoothstep(thetaDeg, 40.0, 66.0);
     const uplightIes = Math.min(1.0, upSpot * upCut);
 
     const o = i * 4;
@@ -56,15 +57,13 @@ function defaultEmittersForScene(sceneId) {
   if (sceneId === 'gernikako-arbola-plaza') {
     return {
       storefronts: [
-        // Polita, MIA, Okindegia, Farmazia along Soportales + Cruz verde + Eroski 3 bays
+        // Polita, MIA, Okindegia, Farmazia along Soportales + Cruz verde + Eroski combined 3-bay span
         { label: 'Polita', position: [3.05, 1.26, 17.08], normal: [0, 0, -1], width: 2.88, height: 2.44, color: [1.0, 0.82, 0.58], intensity: 1.22 },
         { label: 'MIA', position: [-2.70, 1.28, 17.08], normal: [0, 0, -1], width: 2.72, height: 2.44, color: [1.0, 0.84, 0.64], intensity: 1.10 },
         { label: 'Okindegia', position: [-6.90, 1.26, 17.08], normal: [0, 0, -1], width: 2.46, height: 2.44, color: [1.0, 0.72, 0.38], intensity: 1.32 },
         { label: 'Farmazia', position: [-11.65, 1.28, 17.02], normal: [0, 0, -1], width: 2.88, height: 2.48, color: [0.90, 0.99, 0.94], intensity: 1.28 },
         { label: 'Farmazia_Cruz', position: [-9.77, 3.16, 16.75], normal: [0, 0, -1], width: 0.60, height: 0.60, color: [0.10, 0.96, 0.42], intensity: 0.95 },
-        { label: 'Eroski_1', position: [-10.08, 1.32, -2.14], normal: [1, 0, 0], width: 3.15, height: 2.52, color: [1.0, 0.92, 0.82], intensity: 1.32 },
-        { label: 'Eroski_2', position: [-10.08, 1.32, 0.90], normal: [1, 0, 0], width: 3.15, height: 2.52, color: [1.0, 0.92, 0.82], intensity: 1.32 },
-        { label: 'Eroski_3', position: [-10.08, 1.32, 3.75], normal: [1, 0, 0], width: 3.15, height: 2.52, color: [1.0, 0.92, 0.82], intensity: 1.32 },
+        { label: 'Eroski_Combined', position: [-10.08, 1.32, 0.80], normal: [1, 0, 0], width: 9.45, height: 2.52, color: [1.0, 0.92, 0.82], intensity: 1.32 },
       ],
       churchUplights: [],
     };
@@ -73,11 +72,14 @@ function defaultEmittersForScene(sceneId) {
     return {
       storefronts: [
         { label: 'ASPACE', position: [17.65, 1.65, -9.15], normal: [0, 0, 1], width: 5.20, height: 2.80, color: [1.0, 0.84, 0.60], intensity: 1.48 },
+        { label: 'UDA_TXO_Mural', position: [19.8, 3.6, 3.8], normal: [1, 0, 0], width: 15.5, height: 2.6, color: [1.0, 0.94, 0.84], intensity: 0.52 },
+        { label: 'Ikastola_Facade', position: [-11.5, 4.4, -5.2], normal: [0, 0, -1], width: 12.0, height: 6.2, color: [1.0, 0.88, 0.72], intensity: 0.58 },
       ],
       churchUplights: [
-        { position: [-4.4, 0.48, 0.65], aim: [0.06, 0.90, -0.43] },
-        { position: [4.4, 0.48, 0.65], aim: [-0.06, 0.90, -0.43] },
-        { position: [1.8, 0.48, 1.85], aim: [-0.04, 0.92, -0.39] },
+        { position: [-3.8, 0.55, 2.5], aim: [0.05, 0.72, -0.69] },
+        { position: [3.8, 0.55, 2.5], aim: [-0.05, 0.72, -0.69] },
+        { position: [19.2, 0.55, 3.8], aim: [0.89, 0.45, 0.0] },
+        { position: [-11.5, 0.55, -5.4], aim: [0.0, 0.58, -0.81] },
       ],
     };
   }

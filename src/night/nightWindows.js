@@ -14,6 +14,8 @@ const GLASS_MATERIAL_SUFFIX_RE =
   /^(MAT_Ayto_Cristal_Oscuro|MAT_Ayto_Cristal_Lucernario|MAT_Cristal_Oscuro|MAT_Iglesia_Vidrio_Opaco|MAT_Iglesia_Vidrio_Plomado|MAT_Aspace_Vidrio_Menta)(?:\.\d+)?$/i;
 
 const NODE_WINDOW_GLASS_RE = /Ventana.*Cristal/i;
+const NON_GLASS_MAT_RE =
+  /(marco|siller|ladrillo|revoco|madera|forja|acero|aluminio|metal|hormigon|piedra|rotulo|pizarra|teja|plomo|composite|caliza|granito|zocalo|dintel|alfeizar|persiana|mural|cartel|escaparate)/i;
 
 const TARGET_INTENSITY_BY_MODE = {
   day: 0,
@@ -29,13 +31,17 @@ const BUCKET_CONFIGS = [
 
 const LERP_RATE = 3.5; // s^-1 smooth transition across day / sunset / night
 
-function isGlassMaterial(material) {
+function isGlassMaterial(material, nodeMatches = false) {
   if (!material || typeof material.name !== 'string') return false;
   if (GLASS_MATERIAL_NAMES.has(material.name)) return true;
-  return GLASS_MATERIAL_SUFFIX_RE.test(material.name);
+  if (GLASS_MATERIAL_SUFFIX_RE.test(material.name)) return true;
+  if (nodeMatches && !NON_GLASS_MAT_RE.test(material.name) && /cristal|vidrio|lucernario|ventana/i.test(material.name)) {
+    return true;
+  }
+  return false;
 }
 
-function createBucketMaterial(templateMaterial, hexColor) {
+function createBucketMaterial(templateMaterial, hexColor, { suppressGroundGrilles = false } = {}) {
   let mat;
   if (templateMaterial && 'emissive' in templateMaterial && typeof templateMaterial.clone === 'function') {
     mat = templateMaterial.clone();
@@ -50,12 +56,42 @@ function createBucketMaterial(templateMaterial, hexColor) {
     });
   }
 
+  // Frosted backlit interior curtains don't cast mirror point-light circles across facade quads at night
+  if ('roughness' in mat) {
+    mat.roughness = Math.max(typeof mat.roughness === 'number' ? mat.roughness : 0.15, 0.62);
+  }
+  if ('metalness' in mat) {
+    mat.metalness = Math.min(typeof mat.metalness === 'number' ? mat.metalness : 0.1, 0.06);
+  }
+  if ('envMapIntensity' in mat) {
+    mat.envMapIntensity = Math.min(mat.envMapIntensity ?? 1.0, 0.34);
+  }
+
   mat.emissive.setHex(hexColor);
   mat.emissiveIntensity = 0;
-  if (templateMaterial?.onBeforeCompile) {
-    mat.onBeforeCompile = templateMaterial.onBeforeCompile;
-    if (templateMaterial.customProgramCacheKey) {
-      mat.customProgramCacheKey = templateMaterial.customProgramCacheKey;
+  const origCompile = templateMaterial?.onBeforeCompile;
+  const origKey = templateMaterial?.customProgramCacheKey;
+  if (suppressGroundGrilles && /^(MAT_Ayto_Cristal_Oscuro|MAT_Cristal_Oscuro)(?:\.\d+)?$/i.test(mat.name || '')) {
+    mat.customProgramCacheKey = () =>
+      `${origKey ? origKey.call(mat) : 'nw'}_nogrndgrille`;
+    mat.onBeforeCompile = (shader, ren) => {
+      if (origCompile) origCompile.call(mat, shader, ren);
+      // Avoid 1px moire white confetti behind Iparragirre Ayto ground-floor grilles & church gate
+      if (!shader.fragmentShader.includes('nwGroundAtten')) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+{
+  float nwGroundAtten = smoothstep(3.35, 3.90, prWorldPos.y);
+  totalEmissiveRadiance *= nwGroundAtten;
+}`
+        );
+      }
+    };
+  } else if (origCompile) {
+    mat.onBeforeCompile = origCompile;
+    if (origKey) {
+      mat.customProgramCacheKey = origKey;
     }
   }
   mat.needsUpdate = true;
@@ -74,7 +110,7 @@ function createBucketMaterial(templateMaterial, hexColor) {
  *   getMeshCount: () => number,
  * }}
  */
-export function createNightWindows({ root }) {
+export function createNightWindows({ root, sceneId = '' }) {
   if (!root || typeof root.traverse !== 'function') {
     return {
       update() {},
@@ -107,7 +143,7 @@ export function createNightWindows({ root }) {
       const mat = materials[i];
       if (!mat) continue;
 
-      if (nodeMatches || isGlassMaterial(mat)) {
+      if (isGlassMaterial(mat, nodeMatches)) {
         matchedSlots.push({ mesh: node, slotIndex: i, sourceMat: mat });
         meshMatched = true;
       }
@@ -130,9 +166,10 @@ export function createNightWindows({ root }) {
       const { mesh, slotIndex, sourceMat } = matchedSlots[i];
       let sourceBuckets = bucketsBySource.get(sourceMat);
       if (!sourceBuckets) {
+        const suppressGroundGrilles = sceneId === 'iparragirre-plaza';
         sourceBuckets = BUCKET_CONFIGS.map((cfg) => {
           const b = {
-            material: createBucketMaterial(sourceMat, cfg.hex),
+            material: createBucketMaterial(sourceMat, cfg.hex, { suppressGroundGrilles }),
             phase: cfg.phase,
             freqA: cfg.freqA,
             freqB: cfg.freqB,

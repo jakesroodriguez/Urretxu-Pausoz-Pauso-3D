@@ -326,10 +326,10 @@ const AE_METERING_SHADER = {
         }
       }
       float avgLuma = exp2(logSum / max(wSum, 0.001));
-      float targetKey = mix(0.36, 0.11, uNightFactor);
+      float targetKey = mix(0.36, 0.16, uNightFactor);
       float rawGain = pow(targetKey / max(avgLuma, 0.045), 0.38) * uBaseScale;
-      float maxGain = mix(1.36, 0.96, uNightFactor);
-      float minGain = mix(0.80, 0.72, uNightFactor);
+      float maxGain = mix(1.36, 1.14, uNightFactor);
+      float minGain = mix(0.80, 0.78, uNightFactor);
       float targetGain = clamp(rawGain, minGain, maxGain);
       float prevGain = texture2D(tPrevAe, vec2(0.5)).r;
       if (!(prevGain >= 0.4 && prevGain <= 2.5)) prevGain = 1.0;
@@ -710,7 +710,8 @@ gl_FragColor = vec4(hdrCol, 1.0);`
       `// 4. iPhone Photonic Finish + Natural Optical Vignette + Low-Light CMOS Micro-Grain
 float finLuma = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
 gl_FragColor.rgb = mix(vec3(finLuma), gl_FragColor.rgb, uSaturation);
-gl_FragColor.rgb = max(vec3(0.0), (gl_FragColor.rgb - 0.18) * uContrast + 0.18);
+float nightContrast = mix(uContrast, 1.0, uNightFactor * 0.85);
+gl_FragColor.rgb = max(vec3(0.0), (gl_FragColor.rgb - 0.18) * nightContrast + 0.18);
 vec2 vigD = vUv - 0.5;
 gl_FragColor.rgb *= clamp(1.0 - dot(vigD, vigD) * uVignette * 2.0, 0.68, 1.0);
 
@@ -754,7 +755,7 @@ if (uIsoGrain > 0.001) {
       outputPass.uniforms.uAspect.value = Math.max(0.35, camera.aspect);
     }
     aeMeteringPass.material.uniforms.uNightFactor.value = nightFactor;
-    outputPass.uniforms.uIsoGrain.value = nightFactor > 0.15 ? 0.022 * nightFactor : 0.003;
+    outputPass.uniforms.uIsoGrain.value = nightFactor > 0.15 ? 0.008 * nightFactor : 0.002;
     outputPass.uniforms.uAeTex.value = aeMeteringPass.getCurrentTexture();
 
     // Update lens optical signature per focal length
@@ -932,6 +933,7 @@ if (uIsoGrain > 0.001) {
 
   return {
     composer,
+    getRenderTarget: () => (enabled ? (composer.writeBuffer || renderTarget) : null),
     render,
     updateOpticalFrame,
     setSize,
