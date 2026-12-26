@@ -437,7 +437,7 @@ export class WalkController {
     this._avatar = this._createAvatar();
     this._avatar.root.visible = this.viewMode === 'third';
     this.scene.add(this._avatar.root);
-    this._loadCustomAvatar('./models/player_wooden.glb?v=1');
+    this._loadCustomAvatar('./models/player_wooden.glb?v=2');
 
     // Bind & attach DOM/window/document events
     this._bindEvents();
@@ -1177,6 +1177,7 @@ export class WalkController {
         this.velocity.y = JUMP_VELOCITY;
         this.grounded = false;
         this.coyoteTimer = 0;
+        this._avatar?.actions?.jump?.reset();
         this._audioCallbacks.onJump?.();
       }
       this._jumpQueued = false;

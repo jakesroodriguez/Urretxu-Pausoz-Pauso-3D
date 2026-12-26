@@ -104,6 +104,8 @@ export function createPostProcessing({ renderer, scene, camera, isMobile = false
   outputPass.uniforms.uContrast = { value: 1.038 };
   outputPass.uniforms.uSaturation = { value: 1.045 };
   outputPass.uniforms.uVignette = { value: 0.12 };
+  // OutputPass uses GLSL ES 1.00, even on WebGL2. Ordered comparisons also
+  // reject NaN and infinity without requiring the GLSL ES 3.00 built-ins.
   outputPass.material.fragmentShader = outputPass.material.fragmentShader
     .replace(
       'uniform sampler2D tDiffuse;',
@@ -115,6 +117,9 @@ uniform float uVignette;`
     .replace(
       'gl_FragColor = texture2D( tDiffuse, vUv );',
       `gl_FragColor = texture2D( tDiffuse, vUv );
+if ( !all( lessThanEqual( abs( gl_FragColor.rgb ), vec3( 65504.0 ) ) ) ) {
+  gl_FragColor = vec4( 0.0, 0.0, 0.0, 1.0 );
+}
 float finLuma = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
 gl_FragColor.rgb = mix( vec3( finLuma ), gl_FragColor.rgb, uSaturation );
 gl_FragColor.rgb = max( vec3( 0.0 ), ( gl_FragColor.rgb - 0.18 ) * uContrast + 0.18 );
