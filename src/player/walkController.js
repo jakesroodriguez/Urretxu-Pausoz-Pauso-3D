@@ -437,7 +437,7 @@ export class WalkController {
     this._avatar = this._createAvatar();
     this._avatar.root.visible = this.viewMode === 'third';
     this.scene.add(this._avatar.root);
-    this._loadCustomAvatar('./models/player_avatar.glb?v=4');
+    this._loadCustomAvatar('./models/player_wooden.glb?v=1');
 
     // Bind & attach DOM/window/document events
     this._bindEvents();

@@ -1,0 +1,4 @@
+Wooden mannequin - Rigged, by jgilhutton, adapted for this project (skeleton, animation and materials).
+Source: https://www.blendswap.com/blends/view/74733
+License: Creative Commons Attribution 3.0, https://creativecommons.org/licenses/by/3.0/
+The original license notice is included in the source archive.
