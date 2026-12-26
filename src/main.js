@@ -11,8 +11,10 @@ const TIME_LABELS = {
 };
 
 const LENS_LABELS = {
-  '0.5x': '0.5× (Zabala)',
-  '1x': '1× (Arrunta)',
+  '0.5x': '0.5× (13 mm Ultra Zabala)',
+  '1x': '1× (24 mm Arrunta)',
+  '2x': '2× (48 mm Tele)',
+  '3x': '3× (77 mm Tele Optikoa)',
 };
 
 const WEATHER_LABELS = {
@@ -276,6 +278,11 @@ async function bootstrap() {
     currentTimeOfDay = TIME_ORDER.includes(mode) ? mode : DEFAULT_TIME_OF_DAY;
     if (!plazaScene) return;
     plazaScene.setTimeOfDay(currentTimeOfDay, immediate);
+    const ts = plazaScene.getTimeState?.();
+    if (ts) {
+      minimalWorldUi?.setTimeState?.(ts);
+      hud?.setTimeHourState?.(ts);
+    }
     hud?.setTimeOfDay?.(currentTimeOfDay);
     if (infoPoints) {
       infoPoints.setTimeOfDay(currentTimeOfDay);
@@ -291,6 +298,33 @@ async function bootstrap() {
     }
   }
 
+  function applyTimeHour(hour, immediate = false) {
+    if (!plazaScene) return;
+    plazaScene.setTimeHour(hour, { live: false, immediate });
+    const ts = plazaScene.getTimeState();
+    currentTimeOfDay = ts.categoricalMode;
+    minimalWorldUi?.setTimeState?.(ts);
+    hud?.setTimeHourState?.(ts);
+    hud?.setTimeOfDay?.(currentTimeOfDay);
+    infoPoints?.setTimeOfDay?.(currentTimeOfDay);
+    spatialAudio?.setTimeOfDay?.(currentTimeOfDay);
+  }
+
+  function applyTimeLive(showNotification = true, immediate = false) {
+    if (!plazaScene) return;
+    plazaScene.setTimeLive(true, immediate);
+    const ts = plazaScene.getTimeState();
+    currentTimeOfDay = ts.categoricalMode;
+    minimalWorldUi?.setTimeState?.(ts);
+    hud?.setTimeHourState?.(ts);
+    hud?.setTimeOfDay?.(currentTimeOfDay);
+    infoPoints?.setTimeOfDay?.(currentTimeOfDay);
+    spatialAudio?.setTimeOfDay?.(currentTimeOfDay);
+    if (showNotification) {
+      hud?.showToast?.(`Urretxuko zuzeneko ordua (${ts.formatted})`);
+    }
+  }
+
   function applyWeather(weather, showNotification = true) {
     const normalized = WEATHER_ORDER.includes(weather) ? weather : 'clear';
     const prevWeather = weatherAtmosphere ? weatherAtmosphere.getWeather() : currentWeather;
@@ -303,6 +337,7 @@ async function bootstrap() {
     }
     spatialAudio?.setWeather(normalized);
     hud?.setWeather?.(normalized);
+    minimalWorldUi?.setWeather?.(normalized);
     if (showNotification) {
       hud?.showToast?.(`Eguraldia: ${WEATHER_LABELS[normalized] || normalized}`);
     }
@@ -310,12 +345,13 @@ async function bootstrap() {
 
   function applyLens(lens, showNotification = true) {
     if (!plazaScene) return;
-    const normalized = lens === '1x' ? '1x' : '0.5x';
+    const normalized = ['0.5x', '1x', '2x', '3x'].includes(lens) ? lens : '0.5x';
     plazaScene.setLens(normalized);
     if (controller) {
       controller.setLensMode(normalized);
     }
     hud?.setLens?.(normalized);
+    minimalWorldUi?.setLens?.(normalized);
     if (showNotification) {
       hud?.showToast?.(`Lentea: ${LENS_LABELS[normalized]}`);
     }
@@ -609,6 +645,12 @@ async function bootstrap() {
         onSetTimeOfDay: (mode) => {
           applyTimeOfDay(mode, true);
         },
+        onSetTimeHour: (hour) => {
+          applyTimeHour(hour, false);
+        },
+        onSetTimeLive: () => {
+          applyTimeLive(true, false);
+        },
         onSetWeather: (w) => {
           applyWeather(w, true);
         },
@@ -644,7 +686,9 @@ async function bootstrap() {
         },
         onToggleLens: () => {
           if (!plazaScene) return;
-          const next = plazaScene.getLens() === '0.5x' ? '1x' : '0.5x';
+          const order = ['0.5x', '1x', '2x', '3x'];
+          const cur = plazaScene.getLens();
+          const next = order[(order.indexOf(cur) + 1) % order.length];
           applyLens(next, true);
         },
         onTeleport: (landmarkId) => {
@@ -672,6 +716,10 @@ async function bootstrap() {
       minimalWorldUi = createMinimalWorldUi(hudRoot, {
         onOpenMap: () => openUrretxuMap(),
         onSitToggle: () => toggleBenchSit(),
+        onSetTimeHour: (h) => applyTimeHour(h, false),
+        onSetTimeLive: () => applyTimeLive(true, false),
+        onSetLens: (l) => applyLens(l, true),
+        onSetWeather: (w) => applyWeather(w, true),
       });
 
       plazaScene = createPlazaScene({
@@ -811,7 +859,9 @@ async function bootstrap() {
         }
 
         if (e.code === 'KeyZ') {
-          const next = plazaScene.getLens() === '0.5x' ? '1x' : '0.5x';
+          const order = ['0.5x', '1x', '2x', '3x'];
+          const cur = plazaScene.getLens();
+          const next = order[(order.indexOf(cur) + 1) % order.length];
           applyLens(next, true);
           return;
         }
@@ -1045,11 +1095,15 @@ async function bootstrap() {
     plazaScene.rebuildGtaoExclusions?.();
 
     // Sync unified 360° sky, lighting, shadow map & compile shaders BEFORE revealing canvas
-    const targetTime = isFirstLoad ? DEFAULT_TIME_OF_DAY : plazaScene.getTimeOfDay();
-    applyTimeOfDay(targetTime, false, true);
     if (isFirstLoad) {
+      applyTimeLive(false, true);
       applyWeather(currentWeather, false);
+    } else if (plazaScene.getTimeLive?.()) {
+      applyTimeLive(false, true);
+    } else {
+      applyTimeHour(plazaScene.getTimeHour?.() ?? 18.25, true);
     }
+    const targetTime = plazaScene.getTimeOfDay();
     nightWindows?.update?.(2.0, { timeOfDay: targetTime });
     plazaScene.renderer.shadowMap.needsUpdate = true;
     if (!compiledScenes.has(targetId)) {
@@ -1218,7 +1272,20 @@ async function bootstrap() {
       frameContext.weather = weatherAtmosphere ? weatherAtmosphere.getWeather() : currentWeather;
       frameContext.isRunning = state.speed > 2.75;
 
-      plazaScene.update(dt, { introFlight: introStillActive });
+      plazaScene.update(dt, {
+        introFlight: introStillActive,
+        isSheltered: Boolean(state.sheltered),
+        pitch: state.pitch,
+        isSirimiri: frameContext.weather === 'sirimiri',
+        groundY: Math.max(0, state.y),
+      });
+      if (!introStillActive && plazaScene.getTimeLive?.()) {
+        const ts = plazaScene.getTimeState?.();
+        if (ts) {
+          minimalWorldUi?.setTimeState?.(ts);
+          hud?.setTimeHourState?.(ts);
+        }
+      }
       nightWindows?.update(dt, frameContext);
       spatialAudio?.update(dt, frameContext);
 
@@ -1271,7 +1338,11 @@ async function bootstrap() {
   window.__PLAZA_APP__ = {
     getState: () => controller?.getState?.() ?? null,
     getTimeOfDay: () => plazaScene?.getTimeOfDay?.() ?? currentTimeOfDay,
-    setTimeOfDay: (m) => applyTimeOfDay(m, false),
+    setTimeOfDay: (m) => applyTimeOfDay(m, false, true),
+    getTimeHour: () => plazaScene?.getTimeHour?.() ?? 18.25,
+    getTimeState: () => plazaScene?.getTimeState?.() ?? null,
+    setTimeHour: (h, immediate = true) => applyTimeHour(h, immediate),
+    setTimeLive: (immediate = true) => applyTimeLive(false, immediate),
     getWeather: () => (weatherAtmosphere ? weatherAtmosphere.getWeather() : currentWeather),
     setWeather: (w) => applyWeather(w, false),
     setMuted: (muted) => {

@@ -365,6 +365,49 @@
   color: var(--ui-text);
 }
 
+.plaza-hud .ph-time-val {
+  font-family: var(--ui-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-text);
+  padding: 0 6px;
+}
+
+.plaza-hud .ph-time-slider {
+  width: 128px;
+  height: 4px;
+  accent-color: #c89d66;
+  cursor: pointer;
+}
+
+.plaza-hud .ph-time-slider--compact {
+  width: 96px;
+}
+
+.plaza-hud .ph-time-live {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border);
+  font-family: var(--ui-font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--ui-text-secondary);
+}
+
+.plaza-hud .ph-time-live.is-active {
+  border-color: var(--ui-brass);
+  background: var(--ui-accent-soft);
+  color: #ffe3b8;
+}
+
+.plaza-hud .ph-sheet-slider-row,
+.plaza-hud .ph-dock-seg--slider {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+}
+
 /* ==========================================================================
    2. DESKTOP UNLOCKED HINT PILL (z-index: --ui-z-hud = 24)
    ========================================================================== */

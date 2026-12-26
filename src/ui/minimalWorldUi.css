@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Minimal World UI — Pure Swiss Typography (Zero Liquid Glass / Zero Blur)
+   Minimal World UI — Pure Swiss Typography + iPhone 15 Pro & 24h Urretxu Clock
    ========================================================================== */
 
 .mw-ui {
@@ -17,18 +17,28 @@
   visibility: visible;
 }
 
-.mw-back {
+.mw-topbar {
   position: fixed;
-  top: max(18px, calc(14px + var(--safe-top, 0px)));
-  left: max(20px, calc(16px + var(--safe-left, 0px)));
+  top: max(16px, calc(12px + var(--safe-top, 0px)));
+  left: max(18px, calc(14px + var(--safe-left, 0px)));
+  right: max(18px, calc(14px + var(--safe-right, 0px)));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.mw-back {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 15px;
+  height: 36px;
+  padding: 0 14px;
   border-radius: 999px;
-  border: 1px solid rgba(200, 157, 102, 0.36);
-  background: rgba(22, 20, 18, 0.76);
+  border: 1px solid rgba(200, 157, 102, 0.38);
+  background: rgba(20, 18, 16, 0.74);
   backdrop-filter: blur(12px) saturate(135%);
   -webkit-backdrop-filter: blur(12px) saturate(135%);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
@@ -39,6 +49,7 @@
   letter-spacing: 0.16em;
   text-transform: uppercase;
   cursor: pointer;
+  flex-shrink: 0;
   transition:
     background 0.22s ease,
     border-color 0.22s ease,
@@ -61,6 +72,214 @@
 
 .mw-back:hover .mw-back__arrow {
   transform: translateX(-3px);
+}
+
+/* Continuous 24h Urretxu Solar/Lunar Slider Capsule */
+.mw-time-bar {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 6px 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 240, 231, 0.22);
+  background: rgba(20, 18, 16, 0.76);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  color: #f4f0e7;
+}
+
+.mw-time-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.mw-time-val {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  min-width: 38px;
+  color: #f6e7d0;
+}
+
+.mw-time-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 148px;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    #142442 0%,
+    #355382 22%,
+    #e5a665 32%,
+    #ffdca8 54%,
+    #ef9c4d 78%,
+    #2b4372 88%,
+    #101c34 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+
+.mw-time-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff6e6;
+  border: 1.5px solid #c89d66;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  cursor: grab;
+  transition: transform 0.14s ease;
+}
+
+.mw-time-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.16);
+}
+
+.mw-time-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff6e6;
+  border: 1.5px solid #c89d66;
+  cursor: grab;
+}
+
+.mw-live-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 240, 231, 0.22);
+  background: transparent;
+  color: rgba(244, 240, 231, 0.64);
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.mw-live-btn.is-active {
+  background: rgba(200, 157, 102, 0.26);
+  border-color: rgba(235, 185, 118, 0.72);
+  color: #ffe3b8;
+}
+
+/* Right cluster: iPhone 15 Pro 0.5x / 1x / 2x / 3x Lens + Weather */
+.mw-right-cluster {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.mw-lens-bar {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 240, 231, 0.22);
+  background: rgba(20, 18, 16, 0.76);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+}
+
+.mw-lens-btn {
+  min-width: 30px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: rgba(244, 240, 231, 0.74);
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mw-lens-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.10);
+}
+
+.mw-lens-btn.is-active {
+  background: rgba(244, 240, 231, 0.20);
+  color: #ffd970;
+}
+
+.mw-weather-btn {
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 240, 231, 0.22);
+  background: rgba(20, 18, 16, 0.76);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  color: #f4f0e7;
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mw-weather-btn.is-sirimiri {
+  border-color: rgba(130, 184, 235, 0.65);
+  color: #c8e3ff;
+  background: rgba(24, 34, 48, 0.80);
+}
+
+@media (max-width: 768px) {
+  .mw-topbar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .mw-time-bar {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    padding: 0 8px 0 12px;
+  }
+  .mw-time-slider {
+    flex: 1 1 auto;
+    width: auto;
+  }
+  .mw-back {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 10px;
+  }
+  .mw-lens-bar {
+    height: 34px;
+  }
+  .mw-lens-btn {
+    min-width: 26px;
+    padding: 0 5px;
+    font-size: 10px;
+  }
+  .mw-weather-btn {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 9.5px;
+  }
 }
 
 /* Contextual Swiss bench seat prompt (F · ESERI / ALTXATU) — positioned cleanly above POI prompt */

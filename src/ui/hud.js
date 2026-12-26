@@ -1,6 +1,7 @@
 import './tokens.css';
 import './hud.css';
 import { isMobileDevice } from '../utils/device.js';
+import { formatHourHHMM } from '../scene/lighting/urretxuSolarClock.js';
 
 const DEFAULT_BOUNDS = {
   minX: -25.5,
@@ -162,6 +163,8 @@ export function createHUD(rootEl, callbacks = {}) {
     onToggleViewMode = () => {},
     onSetViewMode,
     onSetTimeOfDay = () => {},
+    onSetTimeHour = () => {},
+    onSetTimeLive = () => {},
     onSetLens,
     onToggleLens,
     onTeleport = () => {},
@@ -193,8 +196,10 @@ export function createHUD(rootEl, callbacks = {}) {
   let modalMode = 'welcome'; // 'welcome' | 'help'
   let isLocked = false;
   let viewMode = 'first'; // 'first' | 'third'
-  let timeOfDay = 'day'; // 'day' | 'sunset' | 'night'
-  let currentLens = '1x'; // '0.5x' | '1x'
+  let timeOfDay = 'sunset'; // 'day' | 'sunset' | 'night'
+  let timeHour = 18.25;
+  let timeLive = true;
+  let currentLens = '0.5x'; // '0.5x' | '1x' | '2x' | '3x'
   let currentWeather = 'clear'; // 'clear' | 'sirimiri' | 'snow' | 'fog'
   let isMuted = false;
   let musicEnabled = false;
@@ -247,16 +252,18 @@ export function createHUD(rootEl, callbacks = {}) {
       </div>
 
       <div class="ph-top-actions" data-ph="top-actions">
-        <!-- iOS Pro Camera 0.5x / 1x Lens Pill -->
+        <!-- iOS Pro Camera 0.5x / 1x / 2x / 3x Lens Pill -->
         <button
           type="button"
           class="ph-lens-pill ph-surface"
           data-ph="lens-toggle"
-          aria-label="Lentea aldatu · Orain 1×"
-          title="Lentea aldatu (0.5× / 1×)"
+          aria-label="Lentea aldatu · Orain 0.5×"
+          title="Lentea aldatu (0.5× / 1× / 2× / 3×)"
         >
-          <span class="ph-lens-opt" data-ph-lens-opt="0.5x">0.5</span>
-          <span class="ph-lens-opt is-active" data-ph-lens-opt="1x">1×</span>
+          <span class="ph-lens-opt is-active" data-ph-lens-opt="0.5x">0.5×</span>
+          <span class="ph-lens-opt" data-ph-lens-opt="1x">1</span>
+          <span class="ph-lens-opt" data-ph-lens-opt="2x">2</span>
+          <span class="ph-lens-opt" data-ph-lens-opt="3x">3</span>
         </button>
 
         <!-- Audio Mute / Unmute Pill -->
@@ -299,17 +306,11 @@ export function createHUD(rootEl, callbacks = {}) {
       </div>
     </header>
 
-    <!-- Centered Direct Time-of-Day Switcher Pill (z-index: 24) -->
-    <div class="ph-time-pill ph-surface" data-ph="time-pill" role="group" aria-label="Eguneko argia">
-      <button type="button" class="ph-time-opt is-active" data-ph-time="day" aria-pressed="true" aria-label="Eguna" title="Eguna">
-        ${ICONS.sun}
-      </button>
-      <button type="button" class="ph-time-opt" data-ph-time="sunset" aria-pressed="false" aria-label="Ilunabarra" title="Ilunabarra">
-        ${ICONS.sunset}
-      </button>
-      <button type="button" class="ph-time-opt" data-ph-time="night" aria-pressed="false" aria-label="Gaua" title="Gaua">
-        ${ICONS.moon}
-      </button>
+    <!-- Centered Continuous 24h Urretxu Solar/Lunar Slider Pill (z-index: 24) -->
+    <div class="ph-time-pill ph-surface" data-ph="time-pill" role="group" aria-label="24 orduko argia">
+      <span class="ph-time-val" data-ph="time-readout">18:15</span>
+      <input type="range" class="ph-time-slider" data-ph-time-slider min="0" max="23.98" step="0.02" value="18.25" aria-label="Ordua 24h" />
+      <button type="button" class="ph-time-live is-active" data-ph-time-live aria-pressed="true">LIVE</button>
     </div>
 
     <!-- Desktop Subtle Unlocked Hint Pill -->
@@ -342,8 +343,10 @@ export function createHUD(rootEl, callbacks = {}) {
     <!-- Minimal Desktop Bottom Capsule (> 768px & non-coarse landscape only, z-index: 24) -->
     <nav class="ph-dock" data-ph="dock" aria-label="Ibilbidearen kontrolak">
       <div class="ph-dock-seg" role="group" aria-label="Lentea">
-        <button type="button" class="ph-dock-btn ph-dock-btn--mono" data-ph-lens="0.5x" aria-pressed="false" title="0.5× Zabala">0.5×</button>
-        <button type="button" class="ph-dock-btn ph-dock-btn--mono is-active" data-ph-lens="1x" aria-pressed="true" title="1× Arrunta">1×</button>
+        <button type="button" class="ph-dock-btn ph-dock-btn--mono is-active" data-ph-lens="0.5x" aria-pressed="true" title="0.5× Zabala">0.5×</button>
+        <button type="button" class="ph-dock-btn ph-dock-btn--mono" data-ph-lens="1x" aria-pressed="false" title="1× Arrunta">1×</button>
+        <button type="button" class="ph-dock-btn ph-dock-btn--mono" data-ph-lens="2x" aria-pressed="false" title="2× Tele">2×</button>
+        <button type="button" class="ph-dock-btn ph-dock-btn--mono" data-ph-lens="3x" aria-pressed="false" title="3× Tele Optikoa">3×</button>
       </div>
 
       <span class="ph-dock-sep" aria-hidden="true"></span>
@@ -355,19 +358,10 @@ export function createHUD(rootEl, callbacks = {}) {
 
       <span class="ph-dock-sep" aria-hidden="true"></span>
 
-      <div class="ph-dock-seg" role="group" aria-label="Argia">
-        <button type="button" class="ph-dock-btn is-active" data-ph-time="day" aria-pressed="true" title="Eguna">
-          ${ICONS.sun}
-          <span>Eguna</span>
-        </button>
-        <button type="button" class="ph-dock-btn" data-ph-time="sunset" aria-pressed="false" title="Ilunabarra">
-          ${ICONS.sunset}
-          <span>Ilunabarra</span>
-        </button>
-        <button type="button" class="ph-dock-btn" data-ph-time="night" aria-pressed="false" title="Gaua">
-          ${ICONS.moon}
-          <span>Gaua</span>
-        </button>
+      <div class="ph-dock-seg ph-dock-seg--slider" role="group" aria-label="24h Argia">
+        <span class="ph-time-val" data-ph="time-readout">18:15</span>
+        <input type="range" class="ph-time-slider ph-time-slider--compact" data-ph-time-slider min="0" max="23.98" step="0.02" value="18.25" aria-label="Ordua 24h" />
+        <button type="button" class="ph-time-live is-active" data-ph-time-live aria-pressed="true">LIVE</button>
       </div>
 
       <span class="ph-dock-sep" aria-hidden="true"></span>
@@ -390,23 +384,14 @@ export function createHUD(rootEl, callbacks = {}) {
         </div>
 
         <div class="ph-sheet-body">
-          <!-- Argia -->
+          <!-- Argia (24h Urretxu) -->
           <section class="ph-sheet-section" aria-label="Argia">
-            <span class="ph-sheet-label">Argia</span>
+            <span class="ph-sheet-label">24h Argia · Urretxu</span>
             <div class="ph-group-card">
-              <div class="ph-seg-control" role="group" aria-label="Zeruaren argia">
-                <button type="button" class="ph-seg-btn is-active" data-ph-time="day" aria-pressed="true">
-                  ${ICONS.sun}
-                  <span>Eguna</span>
-                </button>
-                <button type="button" class="ph-seg-btn" data-ph-time="sunset" aria-pressed="false">
-                  ${ICONS.sunset}
-                  <span>Ilunabarra</span>
-                </button>
-                <button type="button" class="ph-seg-btn" data-ph-time="night" aria-pressed="false">
-                  ${ICONS.moon}
-                  <span>Gaua</span>
-                </button>
+              <div class="ph-sheet-slider-row">
+                <span class="ph-time-val" data-ph="time-readout">18:15</span>
+                <input type="range" class="ph-time-slider" data-ph-time-slider min="0" max="23.98" step="0.02" value="18.25" aria-label="Ordua 24h" />
+                <button type="button" class="ph-time-live is-active" data-ph-time-live aria-pressed="true">LIVE</button>
               </div>
             </div>
           </section>
@@ -441,8 +426,10 @@ export function createHUD(rootEl, callbacks = {}) {
             <span class="ph-sheet-label">Lentea</span>
             <div class="ph-group-card">
               <div class="ph-seg-control" role="group" aria-label="Kameraren lentea">
-                <button type="button" class="ph-seg-btn" data-ph-lens="0.5x" aria-pressed="false">0.5× Zabala</button>
-                <button type="button" class="ph-seg-btn is-active" data-ph-lens="1x" aria-pressed="true">1× Arrunta</button>
+                <button type="button" class="ph-seg-btn is-active" data-ph-lens="0.5x" aria-pressed="true">0.5×</button>
+                <button type="button" class="ph-seg-btn" data-ph-lens="1x" aria-pressed="false">1×</button>
+                <button type="button" class="ph-seg-btn" data-ph-lens="2x" aria-pressed="false">2×</button>
+                <button type="button" class="ph-seg-btn" data-ph-lens="3x" aria-pressed="false">3×</button>
               </div>
             </div>
           </section>
@@ -619,6 +606,9 @@ export function createHUD(rootEl, callbacks = {}) {
   const openGuideBtn = hudEl.querySelector('[data-ph="open-guide"]');
 
   const allTimeBtns = Array.from(hudEl.querySelectorAll('[data-ph-time]'));
+  const allTimeSliders = Array.from(hudEl.querySelectorAll('[data-ph-time-slider]'));
+  const allTimeReadouts = Array.from(hudEl.querySelectorAll('[data-ph="time-readout"]'));
+  const allTimeLiveBtns = Array.from(hudEl.querySelectorAll('[data-ph-time-live]'));
   const allWeatherBtns = Array.from(hudEl.querySelectorAll('[data-ph-weather]'));
   const allViewBtns = Array.from(hudEl.querySelectorAll('[data-ph-view]'));
   const allLensBtns = Array.from(hudEl.querySelectorAll('[data-ph-lens]'));
@@ -1235,7 +1225,7 @@ export function createHUD(rootEl, callbacks = {}) {
   }
 
   function requestLens(targetLens) {
-    const normalized = targetLens === '0.5x' ? '0.5x' : '1x';
+    const normalized = ['0.5x', '1x', '2x', '3x'].includes(targetLens) ? targetLens : '0.5x';
     if (normalized === currentLens) return;
     if (typeof onSetLens === 'function') {
       onSetLens(normalized);
@@ -1247,7 +1237,8 @@ export function createHUD(rootEl, callbacks = {}) {
   }
 
   function toggleLensAction() {
-    const next = currentLens === '0.5x' ? '1x' : '0.5x';
+    const order = ['0.5x', '1x', '2x', '3x'];
+    const next = order[(order.indexOf(currentLens) + 1) % order.length];
     if (typeof onToggleLens === 'function') {
       onToggleLens();
     } else if (typeof onSetLens === 'function') {
@@ -1310,6 +1301,24 @@ export function createHUD(rootEl, callbacks = {}) {
     bindHudTap(btn, () => {
       const mode = btn.dataset.phTime;
       if (mode) onSetTimeOfDay(mode);
+    });
+  }
+
+  for (const sliderEl of allTimeSliders) {
+    sliderEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    sliderEl.addEventListener('input', (e) => {
+      e.stopPropagation();
+      const h = Number(sliderEl.value);
+      if (Number.isFinite(h)) {
+        setTimeHourState({ hour: h, live: false });
+        onSetTimeHour(h);
+      }
+    });
+  }
+
+  for (const liveEl of allTimeLiveBtns) {
+    bindHudTap(liveEl, () => {
+      onSetTimeLive();
     });
   }
 
@@ -1533,6 +1542,24 @@ export function createHUD(rootEl, callbacks = {}) {
     syncCrosshair();
   }
 
+  function setTimeHourState({ hour = 18.25, live = true } = {}) {
+    timeHour = (((Number(hour) || 0) % 24) + 24) % 24;
+    timeLive = Boolean(live);
+    const label = formatHourHHMM(timeHour);
+    for (const r of allTimeReadouts) {
+      r.textContent = label;
+    }
+    for (const s of allTimeSliders) {
+      if (Math.abs(Number(s.value) - timeHour) > 0.01) {
+        s.value = timeHour.toFixed(2);
+      }
+    }
+    for (const lb of allTimeLiveBtns) {
+      lb.classList.toggle('is-active', timeLive);
+      lb.setAttribute('aria-pressed', timeLive ? 'true' : 'false');
+    }
+  }
+
   function setTimeOfDay(mode) {
     if (mode !== 'day' && mode !== 'sunset' && mode !== 'night') return;
     timeOfDay = mode;
@@ -1603,23 +1630,20 @@ export function createHUD(rootEl, callbacks = {}) {
   }
 
   function setLens(lens) {
-    const normalized = lens === '0.5x' ? '0.5x' : '1x';
+    const normalized = ['0.5x', '1x', '2x', '3x'].includes(lens) ? lens : '0.5x';
     currentLens = normalized;
 
     for (const optEl of lensOptEls) {
       const opt = optEl.dataset.phLensOpt;
       const active = opt === currentLens;
       optEl.classList.toggle('is-active', active);
-      if (opt === '0.5x') {
-        optEl.textContent = active ? '0.5×' : '0.5';
-      } else {
-        optEl.textContent = active ? '1×' : '1';
-      }
+      const baseNum = opt.replace('x', '');
+      optEl.textContent = active ? `${baseNum}×` : baseNum;
     }
 
     lensToggleBtn.setAttribute(
       'aria-label',
-      `Lentea aldatu · Orain ${currentLens === '0.5x' ? '0.5×' : '1×'}`
+      `Lentea aldatu · Orain ${currentLens.replace('x', '×')}`
     );
 
     for (const btn of allLensBtns) {
@@ -1655,7 +1679,7 @@ export function createHUD(rootEl, callbacks = {}) {
       if ((state.viewMode === 'first' || state.viewMode === 'third') && state.viewMode !== viewMode) {
         setViewMode(state.viewMode);
       }
-      if ((state.lens === '0.5x' || state.lens === '1x') && state.lens !== currentLens) {
+      if (['0.5x', '1x', '2x', '3x'].includes(state.lens) && state.lens !== currentLens) {
         setLens(state.lens);
       }
       if (typeof state.locked === 'boolean' && state.locked !== isLocked) {
@@ -1765,6 +1789,7 @@ export function createHUD(rootEl, callbacks = {}) {
     setLocked,
     setViewMode,
     setTimeOfDay,
+    setTimeHourState,
     setWeather,
     setLens,
     setMuted,

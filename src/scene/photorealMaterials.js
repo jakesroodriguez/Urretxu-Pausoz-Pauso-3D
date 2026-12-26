@@ -1,13 +1,92 @@
 import * as THREE from 'three';
+import {
+  createIesPhotometricTexture,
+  createStorefrontAndIesUniforms,
+  applySceneLightRigUniforms,
+  MAX_STOREFRONT_EMITTERS,
+  MAX_IES_LANTERNS,
+  MAX_ARCH_UPLIGHTS,
+} from './lighting/storefrontAndIesRig.js';
+
+let _pcssInstalled = false;
+
+/**
+ * Upgrades Three.js SHADOWMAP_TYPE_PCF_SOFT with IGN-rotated Blocker Search +
+ * 12-tap Golden-Angle Vogel-Disk PCSS contact-hardening shadows (Desktop), while
+ * preserving fast 9-tap soft PCF on mobile (`shadowRadius <= 1.85`).
+ */
+export function installPcssShadowShaderChunk() {
+  if (_pcssInstalled) return;
+  const orig = THREE.ShaderChunk.shadowmap_pars_fragment;
+  if (!orig || !orig.includes('SHADOWMAP_TYPE_PCF_SOFT')) return;
+
+  const targetBlock = `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+
+\t\t\tvec2 texelSize = vec2( 1.0 ) / shadowMapSize;`;
+  const idx = orig.indexOf(targetBlock);
+  const endIdx = orig.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )', idx);
+  if (idx === -1 || endIdx === -1) return;
+
+  const replacement = `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+
+\t\t\tvec2 texelSize = vec2( 1.0 ) / shadowMapSize;
+\t\t\tif ( shadowRadius > 1.85 ) {
+\t\t\t\tfloat ignPhi = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+\t\t\t\tfloat cs = cos( ignPhi );
+\t\t\t\tfloat sn = sin( ignPhi );
+\t\t\t\tvec2 searchRad = texelSize * shadowRadius * 2.8;
+\t\t\t\tfloat blockerSum = 0.0;
+\t\t\t\tfloat blockers = 0.0;
+\t\t\t\tfor ( int bi = 0; bi < 6; bi ++ ) {
+\t\t\t\t\tfloat bAng = float( bi ) * 2.3999632 + ignPhi;
+\t\t\t\t\tfloat bRad = sqrt( ( float( bi ) + 0.5 ) / 6.0 );
+\t\t\t\t\tvec2 bOff = vec2( cos( bAng ), sin( bAng ) ) * bRad * searchRad;
+\t\t\t\t\tfloat zMap = unpackRGBAToDepth( texture2D( shadowMap, clamp( shadowCoord.xy + bOff, vec2( 0.001 ), vec2( 0.999 ) ) ) );
+\t\t\t\t\tif ( zMap < shadowCoord.z - 0.0004 ) {
+\t\t\t\t\t\tblockerSum += zMap;
+\t\t\t\t\t\tblockers += 1.0;
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\t\tif ( blockers < 0.5 ) {
+\t\t\t\t\tshadow = 1.0;
+\t\t\t\t} else {
+\t\t\t\t\tfloat avgBlocker = blockerSum / blockers;
+\t\t\t\t\tfloat distRatio = clamp( ( shadowCoord.z - avgBlocker ) / max( avgBlocker, 0.08 ), 0.0, 0.14 );
+\t\t\t\t\tvec2 penumbra = texelSize * clamp( 1.05 + distRatio * 48.0 * shadowRadius, 1.05, 5.2 );
+\t\t\t\t\tfloat pcfSum = 0.0;
+\t\t\t\t\tfor ( int si = 0; si < 12; si ++ ) {
+\t\t\t\t\t\tfloat sAng = float( si ) * 2.3999632 + ignPhi;
+\t\t\t\t\t\tfloat sRad = sqrt( ( float( si ) + 0.5 ) / 12.0 );
+\t\t\t\t\t\tvec2 sOff = vec2( cos( sAng ), sin( sAng ) ) * sRad * penumbra;
+\t\t\t\t\t\tpcfSum += texture2DCompare( shadowMap, clamp( shadowCoord.xy + sOff, vec2( 0.001 ), vec2( 0.999 ) ), shadowCoord.z );
+\t\t\t\t\t}
+\t\t\t\t\tshadow = pcfSum * ( 1.0 / 12.0 );
+\t\t\t\t}
+\t\t\t\tfloat edgeX = smoothstep( 0.0, 0.035, shadowCoord.x ) * smoothstep( 1.0, 0.965, shadowCoord.x );
+\t\t\t\tfloat edgeY = smoothstep( 0.0, 0.035, shadowCoord.y ) * smoothstep( 1.0, 0.965, shadowCoord.y );
+\t\t\t\tshadow = mix( 1.0, shadow, edgeX * edgeY );
+\t\t\t} else {
+\t\t\t\tvec2 f = fract( shadowCoord.xy * shadowMapSize + 0.5 );
+\t\t\t\tvec2 uv = shadowCoord.xy - f * texelSize;
+\t\t\t\tfloat dx = texelSize.x;
+\t\t\t\tfloat dy = texelSize.y;
+\t\t\t\tshadow = (
+\t\t\t\t\ttexture2DCompare( shadowMap, uv, shadowCoord.z ) +
+\t\t\t\t\ttexture2DCompare( shadowMap, uv + vec2( dx, 0.0 ), shadowCoord.z ) +
+\t\t\t\t\ttexture2DCompare( shadowMap, uv + vec2( 0.0, dy ), shadowCoord.z ) +
+\t\t\t\t\ttexture2DCompare( shadowMap, uv + texelSize, shadowCoord.z )
+\t\t\t\t) * 0.25;
+\t\t\t}
+
+\t\t`;
+
+  THREE.ShaderChunk.shadowmap_pars_fragment =
+    orig.slice(0, idx) + replacement + orig.slice(endIdx);
+  _pcssInstalled = true;
+}
 
 // ============================================================================
-// Urretxu 3D Hyperrealistic PBR & Multi-Scale Shader Engine v2
-// - Zero CPU 256px procedural noise generation (uses calibrated 2K/4K PBR + 1024px Micro-Detail Atlas)
-// - Stochastic Hex-Tiling (Heitz & Neyret) breaks all tile repetition on large plazas & facades
-// - Close-up Micro-Detail RNM (> 12,000 px/m effective pore resolution within 3.5m)
-// - Physical Sirimiri wetness darkening + specular puddle pooling
-// - 3D Parallax Interior Mapping on upper architectural glass windows
-// - Quality-profile gated (Ultra / High / Mobile)
+// Urretxu 3D Hyperrealistic PBR, 3-Band GI & Analytical Lighting Engine v3
 // ============================================================================
 
 function classifyMaterial(matName, mat) {
@@ -79,28 +158,51 @@ function injectHyperrealShader(mat, archetype, sharedUniforms, options) {
     archetype === 'slate_roof';
   const isHorizontalPaving = archetype === 'paving_stone' || archetype === 'grass_earth';
   const isGlass = archetype === 'glass_window' && !mat.transparent;
+  const isFoliage = archetype === 'foliage';
 
   const strengthAlbedo = hasMap ? 0.065 : 0.13;
   const strengthRough = hasMap ? 0.06 : 0.11;
-  const cacheKey = `pr_v2_${options.tier}_${hasMap ? 1 : 0}_${useHex ? 1 : 0}_${useMicro ? 1 : 0}_${useStoneMicro ? 1 : 0}_${isGlass ? 1 : 0}`;
+  const cacheKey = `pr_v3_${options.tier}_${hasMap ? 1 : 0}_${useHex ? 1 : 0}_${useMicro ? 1 : 0}_${useStoneMicro ? 1 : 0}_${isGlass ? 1 : 0}_${isFoliage ? 1 : 0}`;
   mat.customProgramCacheKey = () => cacheKey;
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uUpperDeckY = sharedUniforms.uUpperDeckY;
     shader.uniforms.uWetness = sharedUniforms.uWetness;
     shader.uniforms.uNightGlow = sharedUniforms.uNightGlow;
+    shader.uniforms.uTime = sharedUniforms.uTime;
     shader.uniforms.uMicroDetailTex = sharedUniforms.uMicroDetailTex;
 
-    shader.vertexShader = shader.vertexShader
+    // 3-Band GI + Photometric IES + Storefront Rect Area Emitters
+    const rigUniforms = sharedUniforms.rigUniforms;
+    for (const k of Object.keys(rigUniforms)) {
+      shader.uniforms[k] = rigUniforms[k];
+    }
+
+    let vert = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
+uniform float uTime;
 varying vec3 prWorldPos;
 varying vec3 prWorldNormal;`
-      )
-      .replace(
-        '#include <project_vertex>',
-        `#include <project_vertex>
+      );
+
+    if (isFoliage) {
+      vert = vert.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+{
+  float swayPhase = position.x * 1.4 + position.y * 0.9 + position.z * 1.3;
+  float swayAmt = (0.032 + 0.018 * sin(uTime * 0.7)) * sin(uTime * 1.75 + swayPhase);
+  transformed.x += swayAmt;
+  transformed.z += cos(uTime * 1.45 + swayPhase * 0.8) * 0.022;
+}`
+      );
+    }
+
+    shader.vertexShader = vert.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
 vec4 prLocalPos = vec4(transformed, 1.0);
 #ifdef USE_INSTANCING
   prLocalPos = instanceMatrix * prLocalPos;
@@ -113,7 +215,7 @@ vec3 prLn = objectNormal;
 #endif
 vec3 prWn = mat3(modelMatrix) * prLn;
 prWorldNormal = length(prWn) > 1e-5 ? normalize(prWn) : vec3(0.0, 1.0, 0.0);`
-      );
+    );
 
     let frag = shader.fragmentShader.replace(
       '#include <common>',
@@ -121,7 +223,22 @@ prWorldNormal = length(prWn) > 1e-5 ? normalize(prWn) : vec3(0.0, 1.0, 0.0);`
 uniform float uUpperDeckY;
 uniform float uWetness;
 uniform float uNightGlow;
+uniform float uTime;
 uniform sampler2D uMicroDetailTex;
+uniform sampler2D uIesLut;
+uniform float uNightGiStrength;
+uniform float uSunBounceStrength;
+uniform vec3 uSunBounceColor;
+uniform int uStoreCount;
+uniform vec4 uStorePosInt[${MAX_STOREFRONT_EMITTERS}];
+uniform vec4 uStoreNormW[${MAX_STOREFRONT_EMITTERS}];
+uniform vec4 uStoreColH[${MAX_STOREFRONT_EMITTERS}];
+uniform int uIesLanternCount;
+uniform vec4 uIesLanternPosRad[${MAX_IES_LANTERNS}];
+uniform vec4 uIesLanternColInt[${MAX_IES_LANTERNS}];
+uniform int uArchUpCount;
+uniform vec4 uArchUpPos[${MAX_ARCH_UPLIGHTS}];
+uniform vec4 uArchUpDir[${MAX_ARCH_UPLIGHTS}];
 varying vec3 prWorldPos;
 varying vec3 prWorldNormal;
 
@@ -176,11 +293,70 @@ vec4 prSampleHex(sampler2D tex, vec2 uv) {
 }
 
 vec3 prBlendRNM(vec3 n1, vec3 n2) {
-  vec3 safe1 = length(n1) > 1e-4 && !any(isnan(n1)) ? normalize(n1) : vec3(0.0, 0.0, 1.0);
+  vec3 safe1 = length(n1) > 1e-4 && all(lessThanEqual(abs(n1), vec3(65504.0))) ? normalize(n1) : vec3(0.0, 0.0, 1.0);
   vec3 t = safe1 + vec3(0.0, 0.0, 1.0);
   vec3 u = n2 * vec3(-1.0, -1.0, 1.0);
   vec3 r = t * dot(t, u) / max(t.z, 0.02) - u;
-  return length(r) > 1e-4 && !any(isnan(r)) ? normalize(r) : safe1;
+  return length(r) > 1e-4 && all(lessThanEqual(abs(r), vec3(65504.0))) ? normalize(r) : safe1;
+}
+
+vec3 prEvalRectSpill(
+  vec3 worldPos,
+  vec3 worldNorm,
+  vec3 viewDir,
+  float rough,
+  vec4 posInt,
+  vec4 normW,
+  vec4 colH,
+  out vec3 outSpec
+) {
+  outSpec = vec3(0.0);
+  vec3 lPos = posInt.xyz;
+  float intensity = posInt.w;
+  if (intensity <= 0.001) return vec3(0.0);
+
+  vec3 lNorm = normalize(normW.xyz);
+  float hw = normW.w;
+  float hh = colH.w;
+
+  // Tangent frame of vertical storefront window (Y up, horizontal tangent perpendicular to lNorm)
+  vec3 lRight = normalize(cross(vec3(0.0, 1.0, 0.0), lNorm));
+  vec3 lUp = vec3(0.0, 1.0, 0.0);
+
+  vec3 d = worldPos - lPos;
+  float frontDist = dot(d, lNorm);
+  // Allow subtle grazing onto recessed window jambs (-0.25m) while blocking backwall bleed
+  if (frontDist < -0.25 || frontDist > 12.0) return vec3(0.0);
+
+  float uCoord = clamp(dot(d, lRight), -hw, hw);
+  float vCoord = clamp(dot(d, lUp), -hh, hh);
+  vec3 closestPt = lPos + lRight * uCoord + lUp * vCoord;
+  vec3 toRect = closestPt - worldPos;
+  float dist = length(toRect);
+  vec3 L = toRect / max(dist, 0.05);
+
+  float emitCos = smoothstep(-0.08, 0.35, dot(-L, lNorm));
+  float recvCos = max(dot(worldNorm, L), 0.04 * smoothstep(-0.2, 0.3, worldNorm.y));
+  float falloff = intensity / (1.0 + dist * dist * 0.42);
+  float rangeFade = 1.0 - smoothstep(7.5, 11.8, dist);
+  float irradiance = emitCos * recvCos * falloff * rangeFade;
+
+  // Specular reflection ray on rectangle (glowing shop window streak on wet flagstones!)
+  vec3 reflDir = reflect(-viewDir, worldNorm);
+  float reflDen = dot(reflDir, lNorm);
+  if (reflDen < -0.02) {
+    float tHit = dot(lPos - worldPos, lNorm) / reflDen;
+    if (tHit > 0.0 && tHit < 14.0) {
+      vec3 hitPt = worldPos + reflDir * tHit - lPos;
+      float du = max(0.0, abs(dot(hitPt, lRight)) - hw);
+      float dv = max(0.0, abs(dot(hitPt, lUp)) - hh);
+      float rectDist = length(vec2(du, dv)) / max(0.18, rough * tHit * 0.55);
+      float specPeak = exp(-rectDist * rectDist * 1.8) * mix(0.95, 0.06, clamp(rough, 0.04, 0.95));
+      outSpec = colH.rgb * specPeak * intensity * rangeFade * 0.42;
+    }
+  }
+
+  return colH.rgb * irradiance * 0.62;
 }`
     );
 
@@ -252,18 +428,109 @@ vec3 prBlendRNM(vec3 n1, vec3 n2) {
     vec2 mxy = (${useStoneMicro ? 'mdSample.rg' : 'mdSample.ba'}) * 2.0 - 1.0;
     float mz = sqrt(max(0.001, 1.0 - dot(mxy, mxy)));
     vec3 microN = normalize(vec3(mxy * (0.48 * microFade), mz));
-    vec3 safeBaseN = length(normal) > 1e-4 && !any(isnan(normal)) ? normalize(normal) : vec3(0.0, 0.0, 1.0);
+    vec3 safeBaseN = length(normal) > 1e-4 && all(lessThanEqual(abs(normal), vec3(65504.0))) ? normalize(normal) : vec3(0.0, 0.0, 1.0);
     normal = normalize(mix(safeBaseN, prBlendRNM(safeBaseN, microN), 0.72 * microFade));
   }
 }`
       );
     }
 
+    // Inject Analytical Storefront Spill & IES Photometric Streetlamps/Uplights right before AO modulation
+    frag = frag.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+if (uNightGiStrength > 0.015) {
+  vec3 wView = normalize(cameraPosition - prWorldPos);
+  vec3 accDiff = vec3(0.0);
+  vec3 accSpec = vec3(0.0);
+
+  for (int si = 0; si < ${MAX_STOREFRONT_EMITTERS}; si++) {
+    if (si >= uStoreCount) break;
+    vec3 sfSpec = vec3(0.0);
+    accDiff += prEvalRectSpill(prWorldPos, prWorldNormal, wView, material.roughness, uStorePosInt[si], uStoreNormW[si], uStoreColH[si], sfSpec);
+    accSpec += sfSpec;
+  }
+
+  for (int li = 0; li < ${MAX_IES_LANTERNS}; li++) {
+    if (li >= uIesLanternCount) break;
+    vec4 lPosRad = uIesLanternPosRad[li];
+    vec4 lColInt = uIesLanternColInt[li];
+    vec3 toL = lPosRad.xyz - prWorldPos;
+    float d2 = dot(toL, toL);
+    float maxR = lPosRad.w;
+    if (d2 < maxR * maxR) {
+      float d = sqrt(max(d2, 0.36));
+      vec3 L = toL / d;
+      float downCos = clamp(-L.y, -0.9999, 0.9999);
+      float thetaNorm = acos(downCos) * 0.31830988; // / PI -> [0..1]
+      float ies = texture2D(uIesLut, vec2(thetaNorm, 0.5)).r;
+      float ndl = max(dot(prWorldNormal, L), 0.0);
+      float att = (lColInt.a / (1.0 + d2 * 0.34)) * (1.0 - smoothstep(maxR * 0.62, maxR, d));
+      accDiff += lColInt.rgb * ies * ndl * att * 0.38;
+
+      vec3 halfVec = L + wView;
+      float hLen2 = dot(halfVec, halfVec);
+      vec3 H = hLen2 > 1e-4 ? halfVec * inversesqrt(hLen2) : prWorldNormal;
+      float nh = max(dot(prWorldNormal, H), 0.0);
+      float glossPow = mix(64.0, 8.0, clamp(material.roughness, 0.06, 0.96));
+      float sp = nh > 0.001 ? pow(nh, glossPow) * mix(0.45, 0.03, material.roughness) : 0.0;
+      accSpec += lColInt.rgb * ies * sp * att * 0.35;
+    }
+  }
+
+  for (int ui = 0; ui < ${MAX_ARCH_UPLIGHTS}; ui++) {
+    if (ui >= uArchUpCount) break;
+    vec4 uPosRad = uArchUpPos[ui];
+    vec4 uDirInt = uArchUpDir[ui];
+    vec3 toFrag = prWorldPos - uPosRad.xyz;
+    float d2 = dot(toFrag, toFrag);
+    float maxR = uPosRad.w;
+    if (d2 < maxR * maxR) {
+      float d = sqrt(max(d2, 0.25));
+      vec3 beamDir = toFrag / d;
+      float spotCos = clamp(dot(beamDir, normalize(uDirInt.xyz)), -0.9999, 0.9999);
+      float thetaNorm = acos(spotCos) * 0.31830988;
+      float ies = texture2D(uIesLut, vec2(thetaNorm, 0.5)).b;
+      float ndl = max(dot(prWorldNormal, -beamDir), 0.0);
+      float att = (uDirInt.w / (1.0 + d2 * 0.06)) * (1.0 - smoothstep(maxR * 0.68, maxR, d));
+      accDiff += vec3(1.0, 0.78, 0.48) * ies * ndl * att * 0.85;
+    }
+  }
+
+  reflectedLight.directDiffuse += diffuseColor.rgb * min(accDiff, vec3(3.0)) * uNightGiStrength;
+  reflectedLight.directSpecular += min(accSpec, vec3(1.2)) * uNightGiStrength;
+}`
+    );
+
+    // 3-Band Cycles GI modulation (R = Sky AO handled by aomap_fragment, G = Sun Bounce GI, B = Night GI)
+    const isGlassArchetype = archetype === 'glass_window';
+    frag = frag.replace(
+      '#include <aomap_fragment>',
+      `#include <aomap_fragment>
+#ifdef USE_AOMAP
+{
+  vec4 prGiBand = texture2D( aoMap, vAoMapUv );
+  // G: Sun warm stone bounce illuminating Arkupeak vaults & shadowed eaves
+  float shadowLift = clamp( 1.0 - dot( reflectedLight.directDiffuse, vec3( 0.333 ) ) * 0.5, 0.32, 1.0 );
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * uSunBounceColor * ( prGiBand.g * uSunBounceStrength * 0.78 * shadowLift );
+  // B: Baked Night IES + Storefront multi-bounce spill in arcades & around columns (clean contrast!)
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3( 1.0, 0.76, 0.48 ) * ( prGiBand.b * uNightGiStrength * 0.62 );
+}
+#endif`
+    );
+
     frag = frag.replace(
       '#include <opaque_fragment>',
       `#include <opaque_fragment>
-if (any(isnan(gl_FragColor.rgb)) || any(isinf(gl_FragColor.rgb))) {
+${isGlassArchetype ? `if (uNightGiStrength > 0.01 && uUpperDeckY < -900.0 && prWorldPos.x > 13.8 && prWorldPos.x < 21.8 && prWorldPos.y > 0.04 && prWorldPos.y < 3.45 && prWorldPos.z > -10.2 && prWorldPos.z < -8.8) {
+  float bayGrad = mix(0.85, 0.35, clamp((prWorldPos.y - 0.1) / 3.2, 0.0, 1.0));
+  vec3 warmLobby = vec3(0.46, 0.34, 0.21) * bayGrad + diffuseColor.rgb * vec3(1.15, 0.96, 0.72) * 0.85;
+  gl_FragColor.rgb += warmLobby * uNightGiStrength;
+}
+` : ''}if (!all(lessThanEqual(abs(gl_FragColor.rgb), vec3(65504.0)))) {
   gl_FragColor.rgb = vec3(0.0);
+} else {
+  gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(12.0));
 }`
     );
 
@@ -276,9 +543,9 @@ if (any(isnan(gl_FragColor.rgb)) || any(isinf(gl_FragColor.rgb))) {
   if (uWetness > 0.001) {
     float puddleNoise = prNoise3(prWorldPos * 0.42 + vec3(9.1, 0.0, 3.7));
     float isUp = smoothstep(0.88, 0.97, prWorldNormal.y);
-    float puddle = smoothstep(0.54, 0.68, puddleNoise) * isUp * uWetness;
-    float dampRough = mix(roughnessFactor, max(0.14, roughnessFactor * 0.44), uWetness);
-    roughnessFactor = mix(dampRough, 0.045, puddle);
+    float puddle = smoothstep(0.50, 0.65, puddleNoise) * isUp * uWetness;
+    float dampRough = mix(roughnessFactor, max(0.14, roughnessFactor * 0.42), uWetness);
+    roughnessFactor = mix(dampRough, 0.032, puddle);
   }
 }`
     );
@@ -288,19 +555,26 @@ if (any(isnan(gl_FragColor.rgb)) || any(isinf(gl_FragColor.rgb))) {
 }
 
 /**
- * Creates the v2 Hyperrealistic PBR Material Engine shared across all Urretxu scenes.
+ * Creates the v3 Hyperrealistic PBR, 3-Band GI & Analytical Photometric Shader Engine.
  */
 export function createPhotorealMaterialEngine(renderer, { isMobile = false, qualityProfile = null } = {}) {
+  installPcssShadowShaderChunk();
+
   const maxAniso = Math.min(16, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
   let activeTier = qualityProfile?.id || (isMobile ? 'mobile' : 'ultra');
   let hexTiling = qualityProfile ? Boolean(qualityProfile.hexTiling) : !isMobile;
   let microDetail = qualityProfile ? Boolean(qualityProfile.microDetail) : !isMobile;
 
+  const iesLutTex = createIesPhotometricTexture();
+  const rigUniforms = createStorefrontAndIesUniforms(iesLutTex);
+
   const sharedUniforms = {
     uUpperDeckY: { value: -999.0 },
     uWetness: { value: 0.0 },
     uNightGlow: { value: 0.0 },
+    uTime: { value: 0.0 },
     uMicroDetailTex: { value: null },
+    rigUniforms,
   };
 
   const texLoader = new THREE.TextureLoader();
@@ -312,13 +586,15 @@ export function createPhotorealMaterialEngine(renderer, { isMobile = false, qual
   sharedUniforms.uMicroDetailTex.value = microTex;
 
   let waterNormalRef = null;
+  const shopfrontMaterials = [];
 
   function ownsTexture(tex) {
-    return Boolean(tex && tex === microTex);
+    return Boolean(tex && (tex === microTex || tex === iesLutTex));
   }
 
-  function setActiveScene(sceneId) {
+  function setActiveScene(sceneId, metadata = null, lanternPositions = []) {
     sharedUniforms.uUpperDeckY.value = sceneId === 'gernikako-arbola-plaza' ? 4.35 : -999.0;
+    applySceneLightRigUniforms(rigUniforms, sceneId, metadata, lanternPositions);
   }
 
   function setWetness(w) {
@@ -326,7 +602,24 @@ export function createPhotorealMaterialEngine(renderer, { isMobile = false, qual
   }
 
   function setNightGlow(g) {
-    sharedUniforms.uNightGlow.value = Math.max(0, Math.min(1, Number.isFinite(g) ? g : 0));
+    const val = Math.max(0, Math.min(1, Number.isFinite(g) ? g : 0));
+    sharedUniforms.uNightGlow.value = val;
+    rigUniforms.uNightGiStrength.value = val;
+    for (let i = 0; i < shopfrontMaterials.length; i += 1) {
+      const m = shopfrontMaterials[i];
+      if ('emissiveIntensity' in m) {
+        const base = m.userData?.__sfEmBase ?? 0.14;
+        const gain = m.userData?.__sfEmGain ?? 0.88;
+        m.emissiveIntensity = base + gain * val;
+      }
+    }
+  }
+
+  function setSolarBounce(strength, color = null) {
+    rigUniforms.uSunBounceStrength.value = Math.max(0, Math.min(1.6, Number.isFinite(strength) ? strength : 0.72));
+    if (color) {
+      rigUniforms.uSunBounceColor.value.copy(color);
+    }
   }
 
   function setQualityProfile(profile) {
@@ -336,10 +629,11 @@ export function createPhotorealMaterialEngine(renderer, { isMobile = false, qual
     microDetail = Boolean(profile.microDetail);
   }
 
-  function enhanceRoot(root, sceneId = '') {
+  function enhanceRoot(root, sceneId = '', metadata = null, lanternPositions = []) {
     if (!root || typeof root.traverse !== 'function') return;
 
-    setActiveScene(sceneId);
+    setActiveScene(sceneId, metadata, lanternPositions);
+    shopfrontMaterials.length = 0;
     const visitedMats = new Set();
 
     root.traverse((node) => {
@@ -378,13 +672,41 @@ export function createPhotorealMaterialEngine(renderer, { isMobile = false, qual
         }
 
         if (archetype === 'photo_sign') {
+          if (/escaparate|vidrio_polita|aspace_entrada_vidrio/i.test(mat.name || '')) {
+            if (!mat.emissiveMap && mat.map) {
+              mat.emissiveMap = mat.map;
+            }
+            if (mat.emissive) {
+              mat.emissive.set('#FFEAD0');
+            }
+            mat.userData.__sfEmBase = 0.14;
+            mat.userData.__sfEmGain = 0.88;
+            shopfrontMaterials.push(mat);
+            if ('emissiveIntensity' in mat) {
+              mat.emissiveIntensity = 0.14 + 0.88 * sharedUniforms.uNightGlow.value;
+            }
+          }
           mat.needsUpdate = true;
           continue;
         }
 
         if (archetype === 'glass_window') {
-          mat.roughness = mat.transparent ? 0.06 : 0.05;
-          mat.metalness = 0.14;
+          mat.roughness = mat.transparent ? 0.05 : 0.04;
+          mat.metalness = 0.16;
+          if (/aspace_vidrio_oscuro|aspace_vidrio_menta|aspace_entrada_vidrio/i.test(mat.name || '')) {
+            if (!mat.emissiveMap && mat.map) {
+              mat.emissiveMap = mat.map;
+            }
+            if (mat.emissive) {
+              mat.emissive.set(/menta/i.test(mat.name || '') ? '#D8F5E8' : '#FFE2B8');
+            }
+            mat.userData.__sfEmBase = 0.04;
+            mat.userData.__sfEmGain = /entrada/i.test(mat.name || '') ? 0.72 : 0.42;
+            shopfrontMaterials.push(mat);
+            if ('emissiveIntensity' in mat) {
+              mat.emissiveIntensity = 0.04 + mat.userData.__sfEmGain * sharedUniforms.uNightGlow.value;
+            }
+          }
           if (!mat.transparent) {
             injectHyperrealShader(mat, archetype, sharedUniforms, {
               tier: activeTier,
@@ -426,6 +748,7 @@ export function createPhotorealMaterialEngine(renderer, { isMobile = false, qual
   }
 
   function update(elapsedTime) {
+    sharedUniforms.uTime.value = elapsedTime;
     if (waterNormalRef) {
       waterNormalRef.offset.set(elapsedTime * 0.035, elapsedTime * 0.022);
     }
@@ -433,14 +756,17 @@ export function createPhotorealMaterialEngine(renderer, { isMobile = false, qual
 
   function dispose() {
     microTex.dispose();
+    iesLutTex.dispose();
     sharedUniforms.uMicroDetailTex.value = null;
     waterNormalRef = null;
+    shopfrontMaterials.length = 0;
   }
 
   return {
     setActiveScene,
     setWetness,
     setNightGlow,
+    setSolarBounce,
     setQualityProfile,
     enhanceRoot,
     ownsTexture,

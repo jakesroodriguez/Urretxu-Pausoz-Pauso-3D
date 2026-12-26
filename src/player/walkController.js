@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshBVH, CENTER } from 'three-mesh-bvh';
 import { createSharedGLTFLoader } from '../utils/sharedDraco.js';
 import { isMobileDevice } from '../utils/device.js';
+import { computeOisMicroSway } from '../scene/iphone15ProOptics.js';
 
 const EXCLUDED_COLLIDER_REGEX = /cloud|nube|sky|cielo|col_06|hojas_caidas|_copa|copas_merged|cesped_iglesia|follaje_|ayto_banderas|estatua_figura|static_col_07_props|ikastola_rotulo|mural_conduccion|silleria_almohadillada|ladera_este_arbustos|plomos_vidrieras|valla_galvanizada_malla|barandillas_totem|bicicleta_|prop_|alcorques_|farolas_|troncos_merged|montes_horizonte|ladera_extendida|hierba_campa|tirolina_cable_acero|tirolina_banda_arena|parque_torre_redes|m07_arbol_navidad|m07_luces_navidad|m06_topiarios|m06_mastil_ikurrina|ikurrina_bandera_viento/i;
 const DEFAULT_MAX_COLLIDER_MIN_Y = 8.5;
@@ -56,6 +57,8 @@ const LENS_FRAMING_DAMP_RATE = 10; // s^-1 (~99% settled in 0.46s)
 const THIRD_PERSON_FRAMING = {
   '0.5x': { dist: 2.85, pivotY: 1.45, heightBias: 0.20, shoulderX: 0.28, lookAhead: 5.5 },
   '1x': { dist: 3.90, pivotY: 1.60, heightBias: 0.35, shoulderX: 0.32, lookAhead: 6.0 },
+  '2x': { dist: 4.55, pivotY: 1.64, heightBias: 0.38, shoulderX: 0.34, lookAhead: 7.0 },
+  '3x': { dist: 5.10, pivotY: 1.66, heightBias: 0.40, shoulderX: 0.35, lookAhead: 8.5 },
 };
 
 const THIRD_PERSON_MIN_DIST = 0.68;
@@ -373,6 +376,10 @@ export class WalkController {
     this._thirdCamPos = new THREE.Vector3();
     this._thirdCamDist = initialFraming.dist;
     this._cameraNeedsSnap = true;
+    this._oisTime = 0;
+    this._oisQuat = new THREE.Quaternion();
+    this._shelterAccum = 0;
+    this._isSheltered = false;
 
     // Preallocated state snapshot for zero per-frame RAF allocations
     this._stateSnapshot = {
@@ -385,6 +392,7 @@ export class WalkController {
       viewMode: this.viewMode,
       grounded: this.grounded,
       locked: false,
+      sheltered: false,
     };
 
     // Spawn & safety boundaries
@@ -797,9 +805,10 @@ export class WalkController {
    * Switches 3rd-person framing preset for active camera lens ('0.5x' | '1x').
    */
   setLensMode(lens) {
-    const next = lens === '1x' ? '1x' : lens === '0.5x' ? '0.5x' : null;
-    if (!next || this._lensMode === next) return;
-    this._lensMode = next;
+    const normalized = String(lens || '').trim().toLowerCase().replace('×', 'x');
+    if (!Object.prototype.hasOwnProperty.call(THIRD_PERSON_FRAMING, normalized)) return;
+    if (this._lensMode === normalized) return;
+    this._lensMode = normalized;
   }
 
   getLensMode() {
@@ -1086,7 +1095,19 @@ export class WalkController {
     target.viewMode = this.viewMode;
     target.grounded = this.grounded;
     target.locked = this.isLocked();
+    target.sheltered = this._isSheltered;
     return target;
+  }
+
+  _probeOverheadShelter() {
+    if (!this.colliderBVH) {
+      this._isSheltered = false;
+      return;
+    }
+    this._ray.origin.set(this.position.x, this.position.y + 1.85, this.position.z);
+    this._ray.direction.set(0, 1, 0);
+    const hit = this.colliderBVH.raycastFirst(this._ray, THREE.DoubleSide, 0.05, 11.5);
+    this._isSheltered = Boolean(hit);
   }
 
   /**
@@ -1215,6 +1236,13 @@ export class WalkController {
         this._landingDip = -0.06 * Math.sin(Math.PI * Math.pow(u, 0.55)) * (1 - u * 0.3);
       } else {
         this._landingDip = 0;
+      }
+
+      this._oisTime += dt;
+      this._shelterAccum += dt;
+      if (this._shelterAccum >= 0.16) {
+        this._shelterAccum = 0;
+        this._probeOverheadShelter();
       }
 
       // Smooth crouch & sit posture height blends
@@ -1771,7 +1799,14 @@ export class WalkController {
         this.position.z + this._right.z * bobX
       );
 
-      this._euler.set(this.pitch, this.yaw, 0, 'YXZ');
+      // Subtle iPhone Sensor-Shift OIS breathing (< 0.06 deg) keeping exact same angles
+      if (dt > 0 && !this._cameraNeedsSnap) {
+        const ois = computeOisMicroSway(this._oisTime, horizSpeed);
+        this._euler.set(this.pitch + ois.pitch, this.yaw + ois.yaw, ois.roll, 'YXZ');
+      } else {
+        this._euler.set(this.pitch, this.yaw, 0, 'YXZ');
+        this._cameraNeedsSnap = false;
+      }
       this.camera.quaternion.setFromEuler(this._euler);
       return;
     }
@@ -1871,6 +1906,13 @@ export class WalkController {
       .copy(this._camPivot)
       .addScaledVector(this._lookDir, this._tpLookAhead);
     this.camera.lookAt(this._camLookTarget);
+    if (dt > 0) {
+      const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+      const ois = computeOisMicroSway(this._oisTime, horizSpeed);
+      this._euler.set(ois.pitch, ois.yaw, ois.roll, 'YXZ');
+      this._oisQuat.setFromEuler(this._euler);
+      this.camera.quaternion.multiply(this._oisQuat);
+    }
   }
 
   /**

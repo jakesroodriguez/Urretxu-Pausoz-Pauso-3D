@@ -7,16 +7,24 @@ import { createPhotorealMaterialEngine } from './photorealMaterials.js';
 import { createPostProcessing } from './postProcessing.js';
 import { createQualityManager } from './qualityManager.js';
 import { DEFAULT_SCENE_ID, DEFAULT_TIME_OF_DAY, GOLDEN_HOUR_PRESETS } from './lighting/goldenHour.js';
+import {
+  getUrretxuLocalHour,
+  evaluateUrretxuSolarState,
+  formatHourHHMM,
+} from './lighting/urretxuSolarClock.js';
+import { createSirimiriDropsController } from './iphone15ProOptics.js';
 
 // ============================================================================
-// Camera Optics — iPhone 0.5x (13mm eq.) + 1x (26mm eq.)
+// Camera Optics — iPhone 15 Pro Quad-Focal Suite (0.5x Ultra-Wide protagonist)
 // ============================================================================
 
 export const DEFAULT_LENS = '0.5x';
 
 export const LENS_PRESETS = {
-  '0.5x': { eqMm: 13, portraitFov: 96, landscapeFov: 84 }, // vFOV deg
-  '1x': { eqMm: 26, portraitFov: 76, landscapeFov: 62 }, // vFOV deg
+  '0.5x': { eqMm: 13, portraitFov: 100, landscapeFov: 88 }, // Ultra abierto protagonist
+  '1x': { eqMm: 24, portraitFov: 79, landscapeFov: 65.5 }, // Main 24mm Quad-Pixel
+  '2x': { eqMm: 48, portraitFov: 44, landscapeFov: 35.5 }, // Telephoto crop
+  '3x': { eqMm: 77, portraitFov: 28, landscapeFov: 22.8 }, // Optical 77mm telephoto
 };
 
 const FOV_DAMP_RATE = 10; // s^-1 (~99% settled in 0.46s)
@@ -48,9 +56,11 @@ const LANTERN_MATERIAL_RE = /Luz_Farola/i;
 const CLOUD_OR_SKY_RE = /Cloud|Nube|Col_06/i;
 const SUN_OR_SPARKLE_RE = /Sol_Pixel|Destello_Pixel/i;
 const NO_SHADOW_CASTER_RE =
-  /_NoShadow|Pavimento_Losas|Base_Tierra|Base_Bordillo|Parterre_Central_Cesped|Parterre_Central_Bordillo|Escalinata_Portico|Fuente_Oeste_Agua|Geranios|Flores|Detalle|Jardineras|Placa_Institucional|Anilla_Central|Canalones|Iglesia_Campana_|M01_Explanada_Adoquin|M01_Arquetas|M01_Talud|M01_Base_Trasera|M01_Ladera_Este(?!_Arbustos)|M01_Valla_Galvanizada|M01_Ladera_Extendida|M01_Montes_Horizonte|Hierba_Campa|Hojas_Caidas|Ikastola_Rotulo|Ikastola_Barandillas|Cesped_Iglesia|Iglesia_Silleria_Almohadillada|Iglesia_Plomos_Vidrieras|Prop_|Bicicleta_|Bolardos_|Alcorques_|Static_Col_01_Plaza|Static_Col_07_Props/i;
+  /_NoShadow|Pavimento_Losas|Base_Tierra|Base_Bordillo|Parterre_Central_Cesped|Parterre_Central_Bordillo|Escalinata_Portico|Fuente_Oeste_Agua|Geranios|Flores|Detalle|Jardineras|Placa_Institucional|Anilla_Central|Canalones|Iglesia_Campana_|M01_Explanada_Adoquin|M01_Arquetas|M01_Talud|M01_Base_Trasera|M01_Ladera_Este(?!_Arbustos)|M01_Valla_Galvanizada|M01_Ladera_Extendida|M01_Montes_Horizonte|Hierba_Campa|Hojas_Caidas|Ikastola_Rotulo|Cesped_Iglesia|Iglesia_Silleria_Almohadillada|Iglesia_Plomos_Vidrieras|Static_Col_01_Plaza|Static_Col_07_Props/i;
 const FOLIAGE_NO_SHADOW_RE =
   /Arbol_.*_Copa|Copas_Merged|M01_Ladera_Este_Arbustos|Follaje_|Hierba_Campa/i;
+const FOLIAGE_CUTOUT_SHADOW_RE =
+  /MAT_Arbol_Hojas_|MAT_Matorral_/i;
 const NO_SHADOW_MATERIAL_RE =
   /^(MAT_Cristal_Oscuro|MAT_Ayto_Cristal_|MAT_Luz_Farola|MAT_Fuente_Agua|MAT_Verde_Cesped|MAT_Junta_Tierra)/i;
 
@@ -353,19 +363,59 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
   keyLight.castShadow = true;
   const shadowSize = qualityProfile.shadowSize;
   keyLight.shadow.mapSize.set(shadowSize, shadowSize);
-  keyLight.shadow.bias = -0.00025;
-  keyLight.shadow.normalBias = 0.022;
+  keyLight.shadow.bias = -0.00022;
+  keyLight.shadow.normalBias = 0.018;
+
+  const _shadowForward = new THREE.Vector3();
+  const _shadowAnchor = new THREE.Vector3();
+  const _shadowLightDir = new THREE.Vector3();
+  const _shadowRight = new THREE.Vector3();
+  const _shadowUp = new THREE.Vector3();
+  const _shadowWorldUp = new THREE.Vector3(0, 1, 0);
 
   function configureShadowCamera() {
-    const extent = GOLDEN_HOUR_PRESETS[lightingSceneId].shadowExtent;
+    const baseExtent = GOLDEN_HOUR_PRESETS[lightingSceneId].shadowExtent;
+    const extent = qualityProfile.pcssShadows ? Math.min(baseExtent, 34) : baseExtent;
     const shadowCamera = keyLight.shadow.camera;
     shadowCamera.left = shadowCamera.bottom = -extent;
     shadowCamera.right = shadowCamera.top = extent;
     shadowCamera.near = 0.5;
-    shadowCamera.far = 120 + extent;
-    keyLight.shadow.radius = isMobile ? 1.5 : 2.2;
+    shadowCamera.far = 140 + extent;
+    keyLight.shadow.radius = qualityProfile.pcssShadows ? 2.3 : 1.5;
     shadowCamera.updateProjectionMatrix();
   }
+
+  function updateTexelSnappedShadowTarget() {
+    const extent = Math.abs(keyLight.shadow.camera.right || 33);
+    const mapW = Math.max(512, keyLight.shadow.mapSize.width || 2048);
+    const texelWorld = (extent * 2.0) / mapW;
+
+    camera.getWorldDirection(_shadowForward);
+    _shadowAnchor.copy(camera.position).addScaledVector(_shadowForward, Math.min(extent * 0.42, 12.0));
+    _shadowAnchor.x = THREE.MathUtils.clamp(_shadowAnchor.x, -20, 20);
+    _shadowAnchor.z = THREE.MathUtils.clamp(_shadowAnchor.z, -20, 20);
+    _shadowAnchor.y = 0.0;
+
+    _shadowLightDir.copy(targetState.keyPos).normalize();
+    _shadowRight.crossVectors(_shadowWorldUp, _shadowLightDir);
+    if (_shadowRight.lengthSq() < 1e-4) _shadowRight.set(1, 0, 0);
+    _shadowRight.normalize();
+    _shadowUp.crossVectors(_shadowLightDir, _shadowRight).normalize();
+
+    const projR = Math.round(_shadowAnchor.dot(_shadowRight) / texelWorld) * texelWorld;
+    const projU = Math.round(_shadowAnchor.dot(_shadowUp) / texelWorld) * texelWorld;
+    const projD = _shadowAnchor.dot(_shadowLightDir);
+    _shadowAnchor
+      .copy(_shadowRight)
+      .multiplyScalar(projR)
+      .addScaledVector(_shadowUp, projU)
+      .addScaledVector(_shadowLightDir, projD);
+
+    keyLight.target.position.copy(_shadowAnchor);
+    keyLight.position.copy(_shadowAnchor).add(targetState.keyPos);
+    keyLight.target.updateMatrixWorld();
+  }
+
   configureShadowCamera();
   scene.add(keyLight);
   scene.add(keyLight.target);
@@ -394,11 +444,56 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
   getSharedKtx2Loader(renderer);
   const photorealMaterials = createPhotorealMaterialEngine(renderer, { isMobile, qualityProfile });
   const postProcessing = createPostProcessing({ renderer, scene, camera, isMobile, qualityProfile });
+  const sirimiriDrops = createSirimiriDropsController();
+
+  // Foliage alpha-cutout depth materials cached by source map so leaves cast dappled swaying shadows
+  const foliageDepthMatCache = new Map();
+  function getFoliageDepthMaterial(mat) {
+    if (!mat || !mat.map) return null;
+    if (foliageDepthMatCache.has(mat.map)) return foliageDepthMatCache.get(mat.map);
+    const dm = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      map: mat.map,
+      alphaTest: 0.38,
+      side: THREE.DoubleSide,
+    });
+    dm.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = {
+        get value() {
+          return elapsedTime;
+        },
+      };
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+uniform float uTime;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+{
+  float swayPhase = position.x * 1.4 + position.y * 0.9 + position.z * 1.3;
+  float swayAmt = (0.032 + 0.018 * sin(uTime * 0.7)) * sin(uTime * 1.75 + swayPhase);
+  transformed.x += swayAmt;
+  transformed.z += cos(uTime * 1.45 + swayPhase * 0.8) * 0.022;
+}`
+        );
+    };
+    foliageDepthMatCache.set(mat.map, dm);
+    return dm;
+  }
 
   let currentWetness = 0;
   let targetWetness = 0;
-  let currentNightGlow = initMode === 'night' ? 1.0 : initMode === 'sunset' ? 0.55 : 0.0;
-  let targetNightGlow = currentNightGlow;
+  let isTimeLive = true;
+  let currentTimeHour = getUrretxuLocalHour();
+  let liveClockPollAccum = 0;
+  let pmremRefreshAccum = 0;
+  let lastPmremHour = currentTimeHour;
+  let currentGodRayStrength = 0.45;
+  let currentNightGlow = 0.0;
+  let targetNightGlow = 0.0;
 
   // --- Internal State ---
   let currentMode = initMode;
@@ -408,6 +503,14 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
   let visualTransitionRemaining = 0;
   let shadowUpdateInterval = qualityProfile.shadowIntervalSec;
   let shadowUpdateAccum = 0;
+  const solarScratch = {
+    sunDir: new THREE.Vector3(),
+    moonDir: new THREE.Vector3(),
+    sunCore: new THREE.Color(),
+    sunMid: new THREE.Color(),
+    sunCorona: new THREE.Color(),
+  };
+  let lastSolarEval = null;
 
   const sceneCache = new Map();
   const preloadInflight = new Map();
@@ -458,75 +561,54 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
   let currentLanternEmissive = initPreset.lanternEmissiveIntensity;
   let pendingEnvCaptureMode = null;
 
-  function syncSkyEnvironment(mode) {
-    const cacheKey = mode === DEFAULT_TIME_OF_DAY ? lightingSceneId + ":" + mode : mode;
-    const rt = hyperSky.captureEnvironment(renderer, cacheKey);
+  function syncSkyEnvironment(modeKey = null) {
+    const key = modeKey || `${lightingSceneId}:${Math.round(currentTimeHour * 4)}`;
+    const rt = hyperSky.captureEnvironment(renderer, key);
     if (rt && rt.texture) {
       scene.environment = rt.texture;
     }
+    lastPmremHour = currentTimeHour;
   }
 
-  function applyPresetTargets(mode, immediate = false) {
-    const preset = getVisualPreset(mode);
-    if (!preset) return;
+  function applySolarHourTargets(hourFloat, immediate = false) {
+    const presetBase = GOLDEN_HOUR_PRESETS[lightingSceneId] || TIME_PRESETS[DEFAULT_TIME_OF_DAY];
+    const evalRes = evaluateUrretxuSolarState(hourFloat, presetBase, targetState, solarScratch);
+    lastSolarEval = evalRes;
+    currentMode = evalRes.categoricalMode;
+    currentGodRayStrength = evalRes.godRayStrength;
+    targetNightGlow = evalRes.nightGiStrength;
 
-    targetState.zenithColor.set(preset.zenithColor);
-    targetState.midSkyColor.set(preset.midSkyColor);
-    targetState.horizonColor.set(preset.horizonColor);
-    targetState.horizonSunColor.set(preset.horizonSunColor);
-    targetState.groundColor.set(preset.groundColor);
-    targetState.sunDir.copy(preset.sunDir);
-    targetState.sunCore.set(preset.sunCoreColor);
-    targetState.sunMid.set(preset.sunMidColor);
-    targetState.sunCorona.set(preset.sunCoronaColor);
-    targetState.sunGlowStrength = preset.sunGlowStrength;
-    targetState.cloudSunColor.set(preset.cloudSunColor);
-    targetState.cloudAmbientTop.set(preset.cloudAmbientTop);
-    targetState.cloudAmbientBot.set(preset.cloudAmbientBot);
-    targetState.cirrusColor.set(preset.cirrusColor);
-    targetState.sunsetFactor = preset.sunsetFactor;
-    targetState.nightFactor = preset.nightFactor;
-    targetState.envIntensity = preset.envIntensity;
-
-    targetState.keyColor.set(preset.keyColor);
-    targetState.keyIntensity = preset.keyIntensity;
-    targetState.keyPos.copy(preset.keyPos);
-
-    targetState.hemiSky.set(preset.hemiSky);
-    targetState.hemiGround.set(preset.hemiGround);
-    targetState.hemiIntensity = preset.hemiIntensity;
-
-    targetState.fillColor.set(preset.fillColor);
-    targetState.fillIntensity = preset.fillIntensity;
-    targetState.fillPos.copy(preset.fillPos);
-
-    targetState.fogColor.set(preset.fogColor);
-    targetState.fogDensity = preset.fogDensity;
-    targetState.exposure = preset.exposure;
-
-    targetState.lanternLightIntensity = preset.lanternLightIntensity;
-    targetState.lanternEmissiveIntensity = preset.lanternEmissiveIntensity;
-    targetState.cloudTint.set(preset.cloudTint);
+    photorealMaterials.setSolarBounce(evalRes.sunBounceStrength, targetState.keyColor);
+    postProcessing.setTimeOfDay(currentMode, targetState.sunsetFactor, targetState.nightFactor);
 
     if (immediate) {
       applyVisualLerp(1.0);
       visualTransitionRemaining = 0;
-      pendingEnvCaptureMode = null;
-      syncSkyEnvironment(mode);
+      currentNightGlow = targetNightGlow;
+      photorealMaterials.setNightGlow(currentNightGlow);
+      syncSkyEnvironment(`${lightingSceneId}:${Math.round(hourFloat * 4)}`);
+      updateTexelSnappedShadowTarget();
       renderer.shadowMap.needsUpdate = true;
       shadowUpdateAccum = 0;
     } else {
-      visualTransitionRemaining = 2.6;
-      pendingEnvCaptureMode = mode;
+      // Fast responsive transition for continuous 24h scrubbing & real-time progression
+      applyVisualLerp(0.42);
+      visualTransitionRemaining = 0.85;
+      currentNightGlow += (targetNightGlow - currentNightGlow) * 0.45;
+      photorealMaterials.setNightGlow(currentNightGlow);
+      updateTexelSnappedShadowTarget();
       renderer.shadowMap.needsUpdate = true;
       shadowUpdateAccum = 0;
     }
-    postProcessing.setTimeOfDay(mode);
-    targetNightGlow = mode === 'night' ? 1.0 : mode === 'sunset' ? 0.55 : 0.0;
-    if (immediate) {
-      currentNightGlow = targetNightGlow;
-      photorealMaterials.setNightGlow(currentNightGlow);
+    return evalRes;
+  }
+
+  function applyPresetTargets(mode, immediate = false) {
+    const hourMap = { day: 13.5, sunset: 18.25, night: 23.0 };
+    if (!isTimeLive || mode !== currentMode) {
+      currentTimeHour = hourMap[mode] ?? 18.25;
     }
+    applySolarHourTargets(currentTimeHour, immediate);
   }
 
   function applyVisualLerp(alpha) {
@@ -584,7 +666,7 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
       targetState.keyIntensity,
       a
     );
-    keyLight.position.lerp(targetState.keyPos, a);
+    updateTexelSnappedShadowTarget();
 
     hemiLight.color.lerp(targetState.hemiSky, a);
     hemiLight.groundColor.lerp(targetState.hemiGround, a);
@@ -675,13 +757,49 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
     return deduped;
   }
 
-  // --- Public API: setTimeOfDay / getTimeOfDay ---
+  // --- Public API: 24h Urretxu Clock + Compatibility Presets ---
+  function setTimeHour(hour, { live = false, immediate = false } = {}) {
+    isTimeLive = Boolean(live);
+    const wrapped = (((Number(hour) || 0) % 24) + 24) % 24;
+    currentTimeHour = wrapped;
+    return applySolarHourTargets(currentTimeHour, Boolean(immediate));
+  }
+
+  function setTimeLive(live = true, immediate = false) {
+    isTimeLive = Boolean(live);
+    if (isTimeLive) {
+      currentTimeHour = getUrretxuLocalHour();
+      return applySolarHourTargets(currentTimeHour, Boolean(immediate));
+    }
+    return getTimeState();
+  }
+
+  function getTimeHour() {
+    return currentTimeHour;
+  }
+
+  function getTimeLive() {
+    return isTimeLive;
+  }
+
+  function getTimeState() {
+    return {
+      hour: currentTimeHour,
+      formatted: formatHourHHMM(currentTimeHour),
+      live: isTimeLive,
+      categoricalMode: currentMode,
+      sunElevDeg: lastSolarEval?.sunElevDeg ?? 18,
+      moonElevDeg: lastSolarEval?.moonElevDeg ?? -15,
+    };
+  }
+
   function setTimeOfDay(mode, immediate = false) {
     const normalized = String(mode || '').toLowerCase();
     if (!VALID_MODES.has(normalized)) {
       console.warn(`[plazaScene] Unknown time-of-day mode "${mode}". Expected day | sunset | night.`);
       return;
     }
+    isTimeLive = false;
     currentMode = normalized;
     applyPresetTargets(normalized, Boolean(immediate));
   }
@@ -694,20 +812,23 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
     const normalizedWeather = String(weather || '').toLowerCase();
     hyperSky.setWeather(weather, Boolean(immediate));
     targetWetness = normalizedWeather === 'sirimiri' ? 1.0 : normalizedWeather === 'cloudy' ? 0.25 : 0.0;
+    if (normalizedWeather !== 'sirimiri' && immediate) {
+      sirimiriDrops.clearAll();
+    }
     if (immediate) {
       currentWetness = targetWetness;
       photorealMaterials.setWetness(currentWetness);
     }
   }
 
-  // --- Public API: Adaptive Lens (0.5x / 1x) ---
+  // --- Public API: Adaptive Lens (0.5x / 1x / 2x / 3x) ---
   function setLens(lens) {
     const normalized = String(lens || '')
       .trim()
       .toLowerCase()
       .replace('×', 'x');
     if (!Object.prototype.hasOwnProperty.call(LENS_PRESETS, normalized)) {
-      console.warn(`[plazaScene] Unknown lens "${lens}". Expected '0.5x' | '1x'.`);
+      console.warn(`[plazaScene] Unknown lens "${lens}". Expected 0.5x | 1x | 2x | 3x.`);
       return activeLens;
     }
     activeLens = normalized;
@@ -720,7 +841,10 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
   }
 
   function toggleLens() {
-    return setLens(activeLens === '0.5x' ? '1x' : '0.5x');
+    const order = ['0.5x', '1x', '2x', '3x'];
+    const idx = order.indexOf(activeLens);
+    const next = order[(idx + 1) % order.length];
+    return setLens(next);
   }
 
   function getLensFov(lens = activeLens, aspect = camera.aspect) {
@@ -831,14 +955,24 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
         return;
       }
 
-      // Only disable foliage shadows on low-power mobile; desktop casts crisp real tree shadows!
-      const isFoliageNoShadow = isMobile && chainNames.some((n) => FOLIAGE_NO_SHADOW_RE.test(n));
+      // Desktop & High cast real dappled alpha-cutout shadows from foliage and railings!
+      const allowFoliageShadows = Boolean(qualityProfile.foliageShadows);
+      const isFoliageNode = chainNames.some((n) => FOLIAGE_NO_SHADOW_RE.test(n));
+      const isFoliageNoShadow = !allowFoliageShadows && isFoliageNode;
       const isNoShadowNode =
         isFoliageNoShadow || chainNames.some((n) => NO_SHADOW_CASTER_RE.test(n));
       const hasOnlyNoShadowMaterials =
         materials.length > 0 &&
         materials.every((mat) => mat && NO_SHADOW_MATERIAL_RE.test(mat.name || ''));
       let shouldCastShadow = !isNoShadowNode && !hasOnlyNoShadowMaterials;
+
+      if (shouldCastShadow && isFoliageNode) {
+        const leafMat = materials.find((m) => m && FOLIAGE_CUTOUT_SHADOW_RE.test(m.name || ''));
+        const dm = leafMat ? getFoliageDepthMaterial(leafMat) : null;
+        if (dm) {
+          node.customDepthMaterial = dm;
+        }
+      }
 
       if (shouldCastShadow && isMobile && node.geometry) {
         if (!node.geometry.boundingSphere) {
@@ -1011,9 +1145,9 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
     const resolvedLightingId = Object.hasOwn(GOLDEN_HOUR_PRESETS, sceneId)
       ? sceneId
       : DEFAULT_SCENE_ID;
-    photorealMaterials.enhanceRoot(root, resolvedLightingId);
+    photorealMaterials.enhanceRoot(root, resolvedLightingId, metadata, lanternPositions);
     if (plazaRoot) {
-      photorealMaterials.setActiveScene(lightingSceneId);
+      photorealMaterials.setActiveScene(lightingSceneId, metadata, lanternPositions);
     }
 
     return {
@@ -1177,9 +1311,12 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
     lightingSceneId = Object.hasOwn(GOLDEN_HOUR_PRESETS, resolvedId)
       ? resolvedId
       : DEFAULT_SCENE_ID;
-    photorealMaterials.setActiveScene(lightingSceneId);
+    photorealMaterials.setActiveScene(lightingSceneId, metadata, entry.lanternPositions);
     configureShadowCamera();
-    applyPresetTargets(currentMode, true);
+    if (isTimeLive) {
+      currentTimeHour = getUrretxuLocalHour();
+    }
+    applySolarHourTargets(currentTimeHour, true);
     postProcessing.rebuildGtaoExclusions();
 
     return {
@@ -1264,13 +1401,16 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
   function update(dt, options = {}) {
     const safeDt = Math.min(Math.max(dt || 0, 0), 0.1);
     const introFlight = Boolean(options?.introFlight);
+    const isSheltered = Boolean(options?.isSheltered);
+    const pitch = Number.isFinite(options?.pitch) ? options.pitch : 0;
+    const isSirimiri = Boolean(options?.isSirimiri);
     elapsedTime += safeDt;
 
     if (!introFlight) {
       // Lightweight dynamic DPR scaling under sustained GPU pressure (paused during FPV dive to prevent resize hitches)
       updateDynamicDpr(dt, safeDt);
 
-      // Smooth exponential FOV damping for 0.5x <-> 1x lens transitions & orientation changes
+      // Smooth exponential FOV damping for 0.5x <-> 1x <-> 2x <-> 3x lens transitions & orientation changes
       const fovDelta = targetFov - camera.fov;
       if (Math.abs(fovDelta) > 0.01) {
         camera.fov += fovDelta * (1 - Math.exp(-FOV_DAMP_RATE * safeDt));
@@ -1280,18 +1420,35 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
       }
     }
 
-    // Smooth lighting & sky transitions (only while transitioning between presets)
+    // Live Urretxu clock gentle tracking (every ~2s)
+    if (isTimeLive && !introFlight) {
+      liveClockPollAccum += safeDt;
+      if (liveClockPollAccum >= 2.0) {
+        liveClockPollAccum = 0;
+        const liveH = getUrretxuLocalHour();
+        if (Math.abs(liveH - currentTimeHour) > 0.002) {
+          currentTimeHour = liveH;
+          applySolarHourTargets(currentTimeHour, false);
+        }
+      }
+    }
+
+    // Smooth lighting & sky transitions (throttling expensive PMREM cubemap rebuilds cleanly)
+    pmremRefreshAccum += safeDt;
     if (visualTransitionRemaining > 0) {
       visualTransitionRemaining = Math.max(0, visualTransitionRemaining - safeDt);
       if (visualTransitionRemaining === 0) {
         applyVisualLerp(1.0);
-        if (pendingEnvCaptureMode) {
-          syncSkyEnvironment(pendingEnvCaptureMode);
-          pendingEnvCaptureMode = null;
+        if (Math.abs(currentTimeHour - lastPmremHour) > 0.12) {
+          syncSkyEnvironment(`${lightingSceneId}:${Math.round(currentTimeHour * 4)}`);
         }
       } else {
-        const lerpAlpha = 1 - Math.exp(-safeDt * 4.5);
+        const lerpAlpha = 1 - Math.exp(-safeDt * 8.5);
         applyVisualLerp(lerpAlpha);
+        if (pmremRefreshAccum >= 0.45 && Math.abs(currentTimeHour - lastPmremHour) > 0.45) {
+          pmremRefreshAccum = 0;
+          syncSkyEnvironment(`${lightingSceneId}:${Math.round(currentTimeHour * 4)}`);
+        }
       }
       if (!introFlight) {
         renderer.shadowMap.needsUpdate = true;
@@ -1301,21 +1458,37 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
       shadowUpdateAccum += safeDt;
       if (shadowUpdateAccum >= shadowUpdateInterval) {
         shadowUpdateAccum = 0;
+        updateTexelSnappedShadowTarget();
         renderer.shadowMap.needsUpdate = true;
       }
     }
 
-    // Advance volumetric cloud drift, water ripples, weather transitions & keep sky dome centered on camera
+    // Advance volumetric cloud drift, water ripples, weather transitions, droplets & optics
     if (Math.abs(currentWetness - targetWetness) > 0.001) {
       currentWetness += (targetWetness - currentWetness) * Math.min(1, safeDt * 1.4);
       photorealMaterials.setWetness(currentWetness);
     }
     if (Math.abs(currentNightGlow - targetNightGlow) > 0.001) {
-      currentNightGlow += (targetNightGlow - currentNightGlow) * Math.min(1, safeDt * 2.0);
+      currentNightGlow += (targetNightGlow - currentNightGlow) * Math.min(1, safeDt * 2.8);
       photorealMaterials.setNightGlow(currentNightGlow);
     }
     photorealMaterials.update(elapsedTime);
     hyperSky.update(safeDt, camera.position);
+    sirimiriDrops.update(safeDt, { isSirimiri, isSheltered, pitch });
+
+    postProcessing.updateOpticalFrame({
+      dt: safeDt,
+      sunDir: skyUniforms.uSunDir.value,
+      godRayStrength: currentGodRayStrength,
+      sunColor: skyUniforms.uSunCorona.value,
+      nightFactor: skyUniforms.uNightFactor.value,
+      wetness: currentWetness,
+      groundY: Math.max(0, (options?.groundY ?? 0)),
+      skyReflTint: skyUniforms.uHorizonColor.value,
+      lensId: activeLens,
+      dropVecs: sirimiriDrops.getDropVecs(),
+      dropCount: sirimiriDrops.getDropCount(),
+    });
 
     // Subtle warm shimmer on active street lamps (sunset / night)
     const lampsActive = currentLanternBaseIntensity > 0.02;
@@ -1376,6 +1549,10 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
 
     scene.environment = null;
     photorealMaterials.dispose();
+    for (const dm of foliageDepthMatCache.values()) {
+      dm.dispose();
+    }
+    foliageDepthMatCache.clear();
     postProcessing.dispose();
     hyperSky.dispose();
     scene.remove(skyDome);
@@ -1384,19 +1561,24 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
     renderer.dispose();
   }
 
-  // Apply initial time-of-day preset immediately (single PMREM cubemap bake at boot)
-  applyPresetTargets(initMode, true);
+  // Apply initial real-time Urretxu Urretxu clock immediately (single PMREM cubemap bake at boot)
+  applySolarHourTargets(currentTimeHour, true);
 
   function setQualityProfile(nextId) {
     qualityProfile = qualityManager.setProfile(nextId);
     staticDprCap = Math.min(getDeviceDpr(), qualityProfile.maxDpr);
     dprFloor = qualityProfile.minDpr;
     shadowUpdateInterval = qualityProfile.shadowIntervalSec;
-    if (keyLight.shadow.mapSize.width !== qualityProfile.shadowSize) {
-      keyLight.shadow.mapSize.set(qualityProfile.shadowSize, qualityProfile.shadowSize);
+    const maxTex = renderer.capabilities?.maxTextureSize || 4096;
+    const targetShadowSize = Math.min(qualityProfile.shadowSize, maxTex);
+    if (keyLight.shadow.mapSize.width !== targetShadowSize) {
+      keyLight.shadow.mapSize.set(targetShadowSize, targetShadowSize);
       keyLight.shadow.map?.dispose();
       keyLight.shadow.map = null;
+      configureShadowCamera();
       renderer.shadowMap.needsUpdate = true;
+    } else {
+      configureShadowCamera();
     }
     postProcessing.setQualityProfile(qualityProfile);
     photorealMaterials.setQualityProfile(qualityProfile);
@@ -1411,6 +1593,11 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
     loadPlaza,
     preloadPlaza,
     isScenePreloaded,
+    setTimeHour,
+    setTimeLive,
+    getTimeHour,
+    getTimeLive,
+    getTimeState,
     setTimeOfDay,
     getTimeOfDay,
     getVisualPreset,
