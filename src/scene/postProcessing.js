@@ -162,7 +162,7 @@ const VOLUMETRIC_SUN_SHADER = {
 
       float rayNorm = rays / max(weightSum, 0.0001);
       float coneFalloff = exp(-distSun * 1.45) * 0.85 + 0.15;
-      float boost = rayNorm * coneFalloff * uStrength * uSunFacing * 0.24;
+      float boost = rayNorm * coneFalloff * uStrength * uSunFacing * 0.30;
       gl_FragColor = vec4(base.rgb + uSunColor * boost, base.a);
     }
   `,
@@ -399,9 +399,9 @@ class AeMeteringPass extends Pass {
 }
 
 const BLOOM_STRENGTH_BY_MODE = {
-  day: 0.14,
-  sunset: 0.18,
-  night: 0.20,
+  day: 0.16,
+  sunset: 0.22,
+  night: 0.24,
 };
 
 /**
@@ -519,10 +519,10 @@ export function createPostProcessing({ renderer, scene, camera, isMobile = false
   groundSsrPass.enabled = false;
   composer.addPass(groundSsrPass);
 
-  // Crepuscular Volumetric Sun Rays pass (desktop Ultra/High)
+  // Crepuscular Volumetric Sun Rays pass (Desktop & Mobile)
   const volumetricSunPass = new ShaderPass(VOLUMETRIC_SUN_SHADER);
-  volumetricSunPass.uniforms.uSteps.value = qualityProfile?.volumetricSteps ?? (isMobile ? 0 : 14);
-  volumetricSunPass.enabled = !isMobile && Boolean(qualityProfile ? qualityProfile.volumetricRays : true);
+  volumetricSunPass.uniforms.uSteps.value = qualityProfile?.volumetricSteps ?? (isMobile ? 10 : 16);
+  volumetricSunPass.enabled = Boolean(qualityProfile ? qualityProfile.volumetricRays : true);
   composer.addPass(volumetricSunPass);
 
   const bloomPass = new UnrealBloomPass(
@@ -555,11 +555,12 @@ export function createPostProcessing({ renderer, scene, camera, isMobile = false
   outputPass.uniforms.uVignette = { value: 0.14 };
   outputPass.uniforms.uWarmthTint = { value: new THREE.Color('#FFF5E8') };
   outputPass.uniforms.uSmartShadowLift = { value: 0.10 };
-  outputPass.uniforms.uBarrelAmt = { value: -0.036 }; // Default 0.5x Ultra-Wide curvature
-  outputPass.uniforms.uCaAmt = { value: 0.0011 };
+  outputPass.uniforms.uBarrelAmt = { value: -0.042 }; // Default 0.5x Ultra-Wide curvature
+  outputPass.uniforms.uCaAmt = { value: 0.0012 };
   outputPass.uniforms.uIsoGrain = { value: 0.0 };
   outputPass.uniforms.uTime = { value: 0.0 };
-  outputPass.uniforms.uDirtIntensity = { value: 1.0 };
+  outputPass.uniforms.uDirtIntensity = { value: 1.24 };
+  outputPass.uniforms.uAspect = { value: cssW / cssH };
   outputPass.uniforms.uSapphireTex = { value: sapphireLensTex };
   outputPass.uniforms.uBloomTex = { value: softBloomTex };
   outputPass.uniforms.uHasBloomTex = { value: softBloomTex ? 1.0 : 0.0 };
@@ -588,6 +589,7 @@ uniform float uCaAmt;
 uniform float uIsoGrain;
 uniform float uTime;
 uniform float uDirtIntensity;
+uniform float uAspect;
 uniform vec2 uSunScreenPos;
 uniform float uSunFacing;
 uniform float uNightFactor;
@@ -611,8 +613,9 @@ for (int di = 0; di < ${MAX_RAIN_DROPS}; di++) {
   if (di >= uDropCount) break;
   vec4 d = uDropData[di];
   vec2 dOff = lensUv - d.xy;
-  dOff.x *= 1.35;
-  float distD = length(dOff) / max(d.z, 0.004);
+  dOff.x *= uAspect;
+  float dropScale = uAspect < 0.85 ? 1.35 : 1.0;
+  float distD = length(dOff) / max(d.z * dropScale, 0.004);
   if (distD < 1.0 && d.w > 0.01) {
     float dome = 1.0 - distD * distD;
     lensUv -= dOff * (dome * 0.56 * d.w);
@@ -633,11 +636,12 @@ for (int di = 0; di < ${MAX_RAIN_DROPS}; di++) {
   if (di >= uDropCount) break;
   vec4 d = uDropData[di];
   vec2 dOff = (vUv - d.xy);
-  dOff.x *= 1.35;
-  float distD = length(dOff) / max(d.z, 0.004);
+  dOff.x *= uAspect;
+  float dropScale = uAspect < 0.85 ? 1.35 : 1.0;
+  float distD = length(dOff) / max(d.z * dropScale, 0.004);
   if (distD < 1.0 && d.w > 0.01) {
-    float rimGlow = exp(-pow((distD - 0.82) / 0.16, 2.0)) * smoothstep(-0.2, 0.7, -dOff.y / max(d.z, 0.004));
-    hdrCol += vec3(0.75, 0.82, 0.92) * (rimGlow * 0.16 * d.w);
+    float rimGlow = exp(-pow((distD - 0.82) / 0.16, 2.0)) * smoothstep(-0.2, 0.7, -dOff.y / max(d.z * dropScale, 0.004));
+    hdrCol += vec3(0.75, 0.82, 0.92) * (rimGlow * 0.20 * d.w);
   }
 }
 
@@ -652,25 +656,25 @@ if (!all(lessThanEqual(abs(softFlare), vec3(65504.0)))) {
 } else {
   softFlare = min(softFlare, vec3(1.8));
 }
-float glowEnergy = dot(max(vec3(0.0), softFlare - vec3(0.06)), vec3(0.28, 0.56, 0.16));
-float sunGlaze = uSunFacing * exp(-length(lensUv - uSunScreenPos) * 2.4) * (1.0 - uNightFactor * 0.72);
-float dirtTrigger = clamp((glowEnergy * 0.55 + sunGlaze * 0.58) * uDirtIntensity, 0.0, 0.45);
+float glowEnergy = dot(max(vec3(0.0), softFlare - vec3(0.05)), vec3(0.28, 0.56, 0.16));
+float sunGlaze = uSunFacing * exp(-length(lensUv - uSunScreenPos) * 2.2) * (1.0 - uNightFactor * 0.72);
+float dirtTrigger = clamp((glowEnergy * 0.65 + sunGlaze * 0.72) * uDirtIntensity, 0.0, 0.52);
 
 if (dirtTrigger > 0.004) {
   vec3 sap = texture2D(uSapphireTex, lensUv).rgb;
-  vec3 warmDustCol = mix(softFlare * 0.85 + vec3(0.32, 0.28, 0.22), vec3(1.0, 0.88, 0.70), sunGlaze);
-  hdrCol += warmDustCol * (sap.r * 0.052 + sap.g * 0.032 + sap.b * 0.016) * dirtTrigger;
+  vec3 warmDustCol = mix(softFlare * 0.88 + vec3(0.35, 0.30, 0.24), vec3(1.0, 0.88, 0.70), sunGlaze);
+  hdrCol += warmDustCol * (sap.r * 0.062 + sap.g * 0.038 + sap.b * 0.020) * dirtTrigger;
 }
 
 // Micro sapphire green-amber ghost orb mirrored across frame center ONLY when facing bright sun
 if (uSunFacing > 0.15 && uNightFactor < 0.35) {
   vec2 ghostUv = vec2(1.0) - uSunScreenPos;
-  float dg = length((lensUv - ghostUv) * vec2(1.4, 1.0));
-  if (dg < 0.065) {
-    float orb = exp(-pow(dg / 0.024, 2.2)) * 0.7 + exp(-pow((dg - 0.028) / 0.006, 2.0)) * 0.45;
+  float dg = length((lensUv - ghostUv) * vec2(uAspect, 1.0));
+  if (dg < 0.075) {
+    float orb = exp(-pow(dg / 0.025, 2.2)) * 0.75 + exp(-pow((dg - 0.030) / 0.006, 2.0)) * 0.50;
     float inView = smoothstep(0.0, 0.15, uSunScreenPos.x) * smoothstep(1.0, 0.85, uSunScreenPos.x)
                  * smoothstep(0.0, 0.15, uSunScreenPos.y) * smoothstep(1.0, 0.85, uSunScreenPos.y);
-    hdrCol += vec3(0.24, 0.88, 0.48) * orb * 0.036 * uSunFacing * inView * (1.0 - uNightFactor);
+    hdrCol += vec3(0.24, 0.90, 0.48) * orb * 0.048 * uSunFacing * inView * (1.0 - uNightFactor);
   }
 }
 
@@ -734,18 +738,21 @@ if (uIsoGrain > 0.001) {
     targetWetness = wetness;
     outputPass.uniforms.uTime.value = elapsed;
     outputPass.uniforms.uNightFactor.value = nightFactor;
+    if (camera && Number.isFinite(camera.aspect)) {
+      outputPass.uniforms.uAspect.value = Math.max(0.35, camera.aspect);
+    }
     aeMeteringPass.material.uniforms.uNightFactor.value = nightFactor;
     outputPass.uniforms.uIsoGrain.value = nightFactor > 0.15 ? 0.022 * nightFactor : 0.003;
     outputPass.uniforms.uAeTex.value = aeMeteringPass.getCurrentTexture();
 
     // Update lens optical signature per focal length
     if (lensId === '0.5x') {
-      outputPass.uniforms.uBarrelAmt.value = -0.036;
-      outputPass.uniforms.uCaAmt.value = 0.0011;
+      outputPass.uniforms.uBarrelAmt.value = -0.042;
+      outputPass.uniforms.uCaAmt.value = 0.0012;
       outputPass.uniforms.uVignette.value = 0.16;
     } else if (lensId === '1x') {
-      outputPass.uniforms.uBarrelAmt.value = -0.008;
-      outputPass.uniforms.uCaAmt.value = 0.0003;
+      outputPass.uniforms.uBarrelAmt.value = -0.010;
+      outputPass.uniforms.uCaAmt.value = 0.0004;
       outputPass.uniforms.uVignette.value = 0.11;
     } else {
       outputPass.uniforms.uBarrelAmt.value = 0.0;
@@ -761,8 +768,8 @@ if (uIsoGrain > 0.001) {
       outputPass.uniforms.uDropCount.value = dropCount;
     }
 
-    // Wet ground SSR uniforms (skipped automatically when dry or mobile)
-    const allowSsr = !isMobile && (currentQualityProfile ? Boolean(currentQualityProfile.groundSsr) : true);
+    // Wet ground SSR uniforms (skipped automatically when dry or disabled)
+    const allowSsr = currentQualityProfile ? Boolean(currentQualityProfile.groundSsr) : !isMobile;
     groundSsrPass.enabled = allowSsr && targetWetness > 0.06;
     if (groundSsrPass.enabled && camera) {
       camera.updateMatrixWorld();
@@ -790,7 +797,7 @@ if (uIsoGrain > 0.001) {
       outputPass.uniforms.uSunScreenPos.value.set(sx, sy);
       outputPass.uniforms.uSunFacing.value = facing;
 
-      const allowRays = !isMobile && (currentQualityProfile ? Boolean(currentQualityProfile.volumetricRays) : true);
+      const allowRays = currentQualityProfile ? Boolean(currentQualityProfile.volumetricRays) : !isMobile;
       volumetricSunPass.enabled = allowRays && godRayStrength > 0.01 && facing > 0.02;
       if (volumetricSunPass.enabled) {
         volumetricSunPass.uniforms.uSunScreenPos.value.set(sx, sy);
@@ -882,9 +889,9 @@ if (uIsoGrain > 0.001) {
     }
     bloomPass.enabled = Boolean(profile.bloom) && canHalfFloat;
     outputPass.uniforms.uHasBloomTex.value = bloomPass.enabled && softBloomTex ? 1.0 : 0.0;
-    volumetricSunPass.uniforms.uSteps.value = profile.volumetricSteps ?? (isMobile ? 0 : 14);
-    volumetricSunPass.enabled = !isMobile && Boolean(profile.volumetricRays);
-    groundSsrPass.enabled = !isMobile && Boolean(profile.groundSsr) && targetWetness > 0.06;
+    volumetricSunPass.uniforms.uSteps.value = profile.volumetricSteps ?? (isMobile ? 10 : 16);
+    volumetricSunPass.enabled = Boolean(profile.volumetricRays);
+    groundSsrPass.enabled = Boolean(profile.groundSsr) && targetWetness > 0.06;
 
     const nextSamples = isWebGL2 && profile.msaaSamples > 0
       ? Math.min(profile.msaaSamples, maxSamples || profile.msaaSamples)

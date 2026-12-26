@@ -734,9 +734,9 @@ uniform float uTime;`
   function spawnLanternLights(positions) {
     clearLanternLights();
 
-    // Cap point lights (2 mobile / 4 desktop) using spatial farthest-point selection
+    // Cap point lights via active quality profile using spatial farthest-point selection
     // so forward-rendered PBR fragment shaders stay fast while preserving warm plaza-wide glow
-    const maxPointLights = isMobile ? 2 : 4;
+    const maxPointLights = qualityProfile?.maxPointLights ?? 4;
     const deduped = deduplicatePositions(positions, 1.4);
     const chosen = selectFarthestPointPositions(deduped, maxPointLights);
 

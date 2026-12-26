@@ -19,9 +19,9 @@ const EYE_HEIGHT = 1.62;
 const MAX_STEP_HEIGHT = 0.38;
 const MAX_SLOPE_COS = 0.65; // ~49.5 deg max walkable slope
 
-const SNEAK_SPEED = 1.05;
-const WALK_SPEED = 1.60;
-const SPRINT_SPEED = 4.10;
+const SNEAK_SPEED = 1.35;
+const WALK_SPEED = 2.35;
+const SPRINT_SPEED = 5.20;
 // Speed measured from the captured actor's stride, scaled to this rig.
 const CAPTURE_WALK_SPEED = 1.10;
 const CAPTURE_RUN_SPEED = 2.84;
@@ -2341,8 +2341,8 @@ export class WalkController {
 
       const walkDuration = a.actions.walk?.getClip().duration || 1;
       const runDuration = a.actions.run?.getClip().duration || 1;
-      const walkCycles = clamp(horizSpeed / CAPTURE_WALK_SPEED, 0, 1.55) / walkDuration;
-      const runCycles = clamp(horizSpeed / CAPTURE_RUN_SPEED, 0, 1.55) / runDuration;
+      const walkCycles = clamp(horizSpeed / CAPTURE_WALK_SPEED, 0, 1.95) / walkDuration;
+      const runCycles = clamp(horizSpeed / CAPTURE_RUN_SPEED, 0, 1.85) / runDuration;
       if (this.grounded) {
         const cyclesPerSecond = THREE.MathUtils.lerp(walkCycles, runCycles, runBlend);
         this.gaitPhase = (this.gaitPhase + dt * cyclesPerSecond) % 1;

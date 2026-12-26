@@ -7,26 +7,26 @@
         "ultra": {
           "glbUrl": "./models/plaza.glb",
           "url": "./models/plaza.glb",
-          "bytes": 25043840,
-          "mb": 23.884,
+          "bytes": 38437872,
+          "mb": 36.657,
           "warnings": 94
         },
         "high": {
           "glbUrl": "./models/plaza_high.glb",
           "url": "./models/plaza_high.glb",
-          "bytes": 16493936,
-          "mb": 15.73,
+          "bytes": 33381352,
+          "mb": 31.835,
           "warnings": 94
         },
         "mobile": {
           "glbUrl": "./models/plaza_mobile.glb",
           "url": "./models/plaza_mobile.glb",
-          "bytes": 6832592,
-          "mb": 6.516,
+          "bytes": 18940020,
+          "mb": 18.063,
           "warnings": 94
         }
       },
-      "updatedAt": "2026-12-26T17:18:42.068Z"
+      "updatedAt": "2026-12-26T18:49:05.205Z"
     },
     "gernikako-arbola-plaza": {
       "metaUrl": "./models/gernikako_arbola_metadata.json",
@@ -34,26 +34,26 @@
         "ultra": {
           "glbUrl": "./models/gernikako_arbola.glb",
           "url": "./models/gernikako_arbola.glb",
-          "bytes": 23815960,
-          "mb": 22.713,
+          "bytes": 36446532,
+          "mb": 34.758,
           "warnings": 94
         },
         "high": {
           "glbUrl": "./models/gernikako_arbola_high.glb",
           "url": "./models/gernikako_arbola_high.glb",
-          "bytes": 14129828,
-          "mb": 13.475,
+          "bytes": 31412440,
+          "mb": 29.957,
           "warnings": 94
         },
         "mobile": {
           "glbUrl": "./models/gernikako_arbola_mobile.glb",
           "url": "./models/gernikako_arbola_mobile.glb",
-          "bytes": 5265688,
-          "mb": 5.022,
+          "bytes": 19763724,
+          "mb": 18.848,
           "warnings": 94
         }
       },
-      "updatedAt": "2026-12-26T17:17:31.239Z"
+      "updatedAt": "2026-12-26T18:43:37.747Z"
     },
     "pagoeta-plaza": {
       "metaUrl": "./models/pagoeta_metadata.json",
@@ -61,26 +61,26 @@
         "ultra": {
           "glbUrl": "./models/pagoeta_plaza.glb",
           "url": "./models/pagoeta_plaza.glb",
-          "bytes": 21360136,
-          "mb": 20.371,
-          "warnings": 90
+          "bytes": 34893324,
+          "mb": 33.277,
+          "warnings": 88
         },
         "high": {
           "glbUrl": "./models/pagoeta_plaza_high.glb",
           "url": "./models/pagoeta_plaza_high.glb",
-          "bytes": 14081976,
-          "mb": 13.43,
-          "warnings": 90
+          "bytes": 30599488,
+          "mb": 29.182,
+          "warnings": 88
         },
         "mobile": {
           "glbUrl": "./models/pagoeta_plaza_mobile.glb",
           "url": "./models/pagoeta_plaza_mobile.glb",
-          "bytes": 6266288,
-          "mb": 5.976,
-          "warnings": 90
+          "bytes": 20470392,
+          "mb": 19.522,
+          "warnings": 88
         }
       },
-      "updatedAt": "2026-12-26T17:22:12.711Z"
+      "updatedAt": "2026-12-26T18:43:16.442Z"
     }
   }
 }
