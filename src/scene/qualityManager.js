@@ -48,7 +48,7 @@ export const QUALITY_PROFILES = {
     ssrSteps: 10,
     maxIesLanterns: 12,
     lensOptics: 'full',
-    shadowIntervalSec: 1 / 30,
+    shadowIntervalSec: 0,
     maxResidentScenes: 2,
     maxPointLights: 4,
     sharpenStrength: 0.12,
@@ -74,7 +74,7 @@ export const QUALITY_PROFILES = {
     ssrSteps: 12,
     maxIesLanterns: 12,
     lensOptics: 'full',
-    shadowIntervalSec: 1 / 30,
+    shadowIntervalSec: 0,
     maxResidentScenes: 1, // Evict inactive scenes strictly to avoid mobile OOM
     maxPointLights: 4,
     sharpenStrength: 0.12,

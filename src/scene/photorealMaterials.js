@@ -32,36 +32,32 @@ export function installPcssShadowShaderChunk() {
 \t\t\tvec2 texelSize = vec2( 1.0 ) / shadowMapSize;
 \t\t\tif ( shadowRadius > 1.85 ) {
 \t\t\t\tfloat ignPhi = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
-\t\t\t\tfloat cs = cos( ignPhi );
-\t\t\t\tfloat sn = sin( ignPhi );
-\t\t\t\tvec2 searchRad = texelSize * shadowRadius * 2.8;
+\t\t\t\tvec2 searchRad = texelSize * shadowRadius * 2.4;
 \t\t\t\tfloat blockerSum = 0.0;
 \t\t\t\tfloat blockers = 0.0;
-\t\t\t\tfor ( int bi = 0; bi < 6; bi ++ ) {
-\t\t\t\t\tfloat bAng = float( bi ) * 2.3999632 + ignPhi;
-\t\t\t\t\tfloat bRad = sqrt( ( float( bi ) + 0.5 ) / 6.0 );
+\t\t\t\tfor ( int bi = 0; bi < 8; bi ++ ) {
+\t\t\t\t\tfloat bAng = float( bi ) * 2.3999632 + 0.35;
+\t\t\t\t\tfloat bRad = sqrt( ( float( bi ) + 0.5 ) / 8.0 );
 \t\t\t\t\tvec2 bOff = vec2( cos( bAng ), sin( bAng ) ) * bRad * searchRad;
 \t\t\t\t\tfloat zMap = unpackRGBAToDepth( texture2D( shadowMap, clamp( shadowCoord.xy + bOff, vec2( 0.001 ), vec2( 0.999 ) ) ) );
-\t\t\t\t\tif ( zMap < shadowCoord.z - 0.0004 ) {
+\t\t\t\t\tif ( zMap < shadowCoord.z - 0.0014 ) {
 \t\t\t\t\t\tblockerSum += zMap;
 \t\t\t\t\t\tblockers += 1.0;
 \t\t\t\t\t}
 \t\t\t\t}
-\t\t\t\tif ( blockers < 0.5 ) {
-\t\t\t\t\tshadow = 1.0;
-\t\t\t\t} else {
-\t\t\t\t\tfloat avgBlocker = blockerSum / blockers;
-\t\t\t\t\tfloat distRatio = clamp( ( shadowCoord.z - avgBlocker ) / max( avgBlocker, 0.08 ), 0.0, 0.14 );
-\t\t\t\t\tvec2 penumbra = texelSize * clamp( 1.05 + distRatio * 48.0 * shadowRadius, 1.05, 5.2 );
-\t\t\t\t\tfloat pcfSum = 0.0;
-\t\t\t\t\tfor ( int si = 0; si < 12; si ++ ) {
-\t\t\t\t\t\tfloat sAng = float( si ) * 2.3999632 + ignPhi;
-\t\t\t\t\t\tfloat sRad = sqrt( ( float( si ) + 0.5 ) / 12.0 );
-\t\t\t\t\t\tvec2 sOff = vec2( cos( sAng ), sin( sAng ) ) * sRad * penumbra;
-\t\t\t\t\t\tpcfSum += texture2DCompare( shadowMap, clamp( shadowCoord.xy + sOff, vec2( 0.001 ), vec2( 0.999 ) ), shadowCoord.z );
-\t\t\t\t\t}
-\t\t\t\t\tshadow = pcfSum * ( 1.0 / 12.0 );
+\t\t\t\tfloat blockerBlend = smoothstep( 0.0, 2.0, blockers );
+\t\t\t\tfloat avgBlocker = blockers > 0.5 ? ( blockerSum / blockers ) : shadowCoord.z;
+\t\t\t\tfloat distRatio = clamp( ( shadowCoord.z - avgBlocker ) / max( avgBlocker, 0.08 ), 0.0, 0.14 );
+\t\t\t\tvec2 penumbra = texelSize * mix( 1.15, clamp( 1.20 + distRatio * 42.0 * shadowRadius, 1.20, 4.8 ), blockerBlend );
+\t\t\t\tfloat pcfSum = 0.0;
+\t\t\t\tfloat diskSpin = 0.24 * ignPhi * blockerBlend;
+\t\t\t\tfor ( int si = 0; si < 12; si ++ ) {
+\t\t\t\t\tfloat sAng = float( si ) * 2.3999632 + diskSpin;
+\t\t\t\t\tfloat sRad = sqrt( ( float( si ) + 0.5 ) / 12.0 );
+\t\t\t\t\tvec2 sOff = vec2( cos( sAng ), sin( sAng ) ) * sRad * penumbra;
+\t\t\t\t\tpcfSum += texture2DCompare( shadowMap, clamp( shadowCoord.xy + sOff, vec2( 0.001 ), vec2( 0.999 ) ), shadowCoord.z );
 \t\t\t\t}
+\t\t\t\tshadow = pcfSum * ( 1.0 / 12.0 );
 \t\t\t\tfloat edgeX = smoothstep( 0.0, 0.035, shadowCoord.x ) * smoothstep( 1.0, 0.965, shadowCoord.x );
 \t\t\t\tfloat edgeY = smoothstep( 0.0, 0.035, shadowCoord.y ) * smoothstep( 1.0, 0.965, shadowCoord.y );
 \t\t\t\tshadow = mix( 1.0, shadow, edgeX * edgeY );
@@ -419,17 +415,22 @@ vec3 prEvalRectSpill(
         `#include <normal_fragment_maps>
 {
   float camDist = length(vViewPosition);
-  float microFade = 1.0 - smoothstep(0.45, 3.80, camDist);
+  float microFade = 1.0 - smoothstep(0.55, 3.60, camDist);
   if (microFade > 0.01) {
-    vec2 triUv = abs(prWorldNormal.y) > 0.65
-      ? prWorldPos.xz
-      : (abs(prWorldNormal.x) > 0.65 ? prWorldPos.zy : prWorldPos.xy);
-    vec4 mdSample = texture2D(uMicroDetailTex, triUv * 12.0);
-    vec2 mxy = (${useStoneMicro ? 'mdSample.rg' : 'mdSample.ba'}) * 2.0 - 1.0;
-    float mz = sqrt(max(0.001, 1.0 - dot(mxy, mxy)));
-    vec3 microN = normalize(vec3(mxy * (0.48 * microFade), mz));
-    vec3 safeBaseN = length(normal) > 1e-4 && all(lessThanEqual(abs(normal), vec3(65504.0))) ? normalize(normal) : vec3(0.0, 0.0, 1.0);
-    normal = normalize(mix(safeBaseN, prBlendRNM(safeBaseN, microN), 0.72 * microFade));
+    vec3 viewVec = normalize(cameraPosition - prWorldPos);
+    float angleFade = smoothstep(0.10, 0.48, abs(dot(prWorldNormal, viewVec)));
+    float gain = microFade * angleFade;
+    if (gain > 0.01) {
+      vec2 triUv = abs(prWorldNormal.y) > 0.65
+        ? prWorldPos.xz
+        : (abs(prWorldNormal.x) > 0.65 ? prWorldPos.zy : prWorldPos.xy);
+      vec4 mdSample = texture2D(uMicroDetailTex, triUv * 4.5);
+      vec2 mxy = (${useStoneMicro ? 'mdSample.rg' : 'mdSample.ba'}) * 2.0 - 1.0;
+      float mz = sqrt(max(0.001, 1.0 - dot(mxy, mxy)));
+      vec3 microN = normalize(vec3(mxy * (0.24 * gain), mz));
+      vec3 safeBaseN = length(normal) > 1e-4 && all(lessThanEqual(abs(normal), vec3(65504.0))) ? normalize(normal) : vec3(0.0, 0.0, 1.0);
+      normal = normalize(mix(safeBaseN, prBlendRNM(safeBaseN, microN), 0.52 * gain));
+    }
   }
 }`
       );

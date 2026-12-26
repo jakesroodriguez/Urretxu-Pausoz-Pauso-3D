@@ -1969,8 +1969,11 @@ export class WalkController {
       new THREE.MeshBasicMaterial({
         color: 0x1a1410,
         transparent: true,
-        opacity: 0.24,
+        opacity: 0.22,
         depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
       })
     );
 
@@ -1986,7 +1989,8 @@ export class WalkController {
     // Subtle ground contact shadow disc
     const shadowDisc = new THREE.Mesh(regGeo(new THREE.CircleGeometry(0.32, 18)), shadowMat);
     shadowDisc.rotation.x = -Math.PI / 2;
-    shadowDisc.position.y = 0.015;
+    shadowDisc.position.y = 0.018;
+    shadowDisc.renderOrder = 1;
     root.add(shadowDisc);
 
     const bodyRoot = new THREE.Group();

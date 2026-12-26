@@ -305,7 +305,7 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
   let activeLens = DEFAULT_LENS;
   const initAspect = initW / initH;
   let targetFov = computeTargetFov(activeLens, initAspect);
-  const camera = new THREE.PerspectiveCamera(targetFov, initAspect, 0.1, 400);
+  const camera = new THREE.PerspectiveCamera(targetFov, initAspect, 0.24, 400);
   camera.position.set(0, 1.7, 14);
 
   // --- Renderer (no redundant canvas MSAA; Composer HDR target handles MSAA) ---
@@ -363,8 +363,8 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
   keyLight.castShadow = true;
   const shadowSize = qualityProfile.shadowSize;
   keyLight.shadow.mapSize.set(shadowSize, shadowSize);
-  keyLight.shadow.bias = -0.00022;
-  keyLight.shadow.normalBias = 0.018;
+  keyLight.shadow.bias = -0.00042;
+  keyLight.shadow.normalBias = 0.026;
 
   const _shadowForward = new THREE.Vector3();
   const _shadowAnchor = new THREE.Vector3();
@@ -379,18 +379,23 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
     const shadowCamera = keyLight.shadow.camera;
     shadowCamera.left = shadowCamera.bottom = -extent;
     shadowCamera.right = shadowCamera.top = extent;
-    shadowCamera.near = 0.5;
-    shadowCamera.far = 140 + extent;
-    keyLight.shadow.radius = qualityProfile.pcssShadows ? 2.3 : 1.5;
+    shadowCamera.near = 1.5;
+    shadowCamera.far = 110 + extent;
+    keyLight.shadow.radius = qualityProfile.pcssShadows ? 2.2 : 1.5;
     shadowCamera.updateProjectionMatrix();
   }
 
   function updateTexelSnappedShadowTarget() {
     const extent = Math.abs(keyLight.shadow.camera.right || 33);
     const mapW = Math.max(512, keyLight.shadow.mapSize.width || 2048);
-    const texelWorld = (extent * 2.0) / mapW;
+    const texelWorld = ((extent * 2.0) / mapW) * 2.0;
 
+    // Flatten look direction onto XZ so OIS micro-sway / head-bob pitch never jitters the shadow frustum
     camera.getWorldDirection(_shadowForward);
+    _shadowForward.y = 0;
+    if (_shadowForward.lengthSq() < 1e-4) _shadowForward.set(0, 0, -1);
+    else _shadowForward.normalize();
+
     _shadowAnchor.copy(camera.position).addScaledVector(_shadowForward, Math.min(extent * 0.42, 12.0));
     _shadowAnchor.x = THREE.MathUtils.clamp(_shadowAnchor.x, -20, 20);
     _shadowAnchor.z = THREE.MathUtils.clamp(_shadowAnchor.z, -20, 20);
@@ -404,7 +409,7 @@ export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTime
 
     const projR = Math.round(_shadowAnchor.dot(_shadowRight) / texelWorld) * texelWorld;
     const projU = Math.round(_shadowAnchor.dot(_shadowUp) / texelWorld) * texelWorld;
-    const projD = _shadowAnchor.dot(_shadowLightDir);
+    const projD = Math.round(_shadowAnchor.dot(_shadowLightDir) / texelWorld) * texelWorld;
     _shadowAnchor
       .copy(_shadowRight)
       .multiplyScalar(projR)

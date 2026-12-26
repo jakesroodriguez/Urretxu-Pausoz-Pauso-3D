@@ -462,12 +462,24 @@ export function createPostProcessing({ renderer, scene, camera, isMobile = false
       const hasTransparent = Array.isArray(mat)
         ? mat.some((m) => m && (m.transparent || m.alphaTest > 0))
         : Boolean(mat && (mat.transparent || mat.alphaTest > 0));
+      let hasDynamicAncestor = false;
+      let cur = object;
+      while (cur) {
+        const nm = cur.name || '';
+        if (/^(PlayerAvatar|NPC_|Paloma|Perro|Gato)/i.test(nm) || /Verja|Barandilla|Bolardo/i.test(nm)) {
+          hasDynamicAncestor = true;
+          break;
+        }
+        cur = cur.parent;
+      }
       if (
         object.isPoints ||
         object.isLine ||
         object.isSprite ||
+        object.isSkinnedMesh ||
         object.userData?.__skipGtao ||
-        hasTransparent
+        hasTransparent ||
+        hasDynamicAncestor
       ) {
         gtaoExcludedObjects.push(object);
         gtaoSavedVisible.push(true);
@@ -478,21 +490,21 @@ export function createPostProcessing({ renderer, scene, camera, isMobile = false
   if (!isMobile) {
     gtaoPass = new GTAOPass(scene, camera, halfW, halfH);
     gtaoPass.output = GTAOPass.OUTPUT.Default;
-    gtaoPass.blendIntensity = 0.44;
+    gtaoPass.blendIntensity = 0.16;
     gtaoPass.enabled = gtaoDesired;
     gtaoPass.updateGtaoMaterial({
-      radius: 0.62,
-      distanceExponent: 1.75,
-      thickness: 1.15,
-      scale: 1.15,
-      samples: 8,
+      radius: 0.72,
+      distanceExponent: 1.85,
+      thickness: 0.95,
+      scale: 1.0,
+      samples: 10,
       distanceFallOff: 1.0,
     });
     gtaoPass.updatePdMaterial({
-      lumaPhi: 10,
-      depthPhi: 2,
-      normalPhi: 3,
-      radius: 6,
+      lumaPhi: 14,
+      depthPhi: 3.5,
+      normalPhi: 4.5,
+      radius: 7,
       rings: 2,
       samples: 8,
     });

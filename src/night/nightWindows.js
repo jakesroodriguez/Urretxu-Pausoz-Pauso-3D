@@ -11,14 +11,14 @@ const GLASS_MATERIAL_NAMES = new Set([
 ]);
 
 const GLASS_MATERIAL_SUFFIX_RE =
-  /^(MAT_Ayto_Cristal_Oscuro|MAT_Ayto_Cristal_Lucernario|MAT_Cristal_Oscuro|MAT_Iglesia_Vidrio_Opaco|MAT_Iglesia_Vidrio_Plomado|MAT_Aspace_Vidrio_Claro|MAT_Aspace_Vidrio_Menta)(?:\.\d+)?$/i;
+  /^(MAT_Ayto_Cristal_Oscuro|MAT_Ayto_Cristal_Lucernario|MAT_Cristal_Oscuro|MAT_Iglesia_Vidrio_Opaco|MAT_Iglesia_Vidrio_Plomado|MAT_Aspace_Vidrio_Menta)(?:\.\d+)?$/i;
 
 const NODE_WINDOW_GLASS_RE = /Ventana.*Cristal/i;
 
 const TARGET_INTENSITY_BY_MODE = {
   day: 0,
-  sunset: 0.55,
-  night: 1.25,
+  sunset: 0.42,
+  night: 0.92,
 };
 
 const BUCKET_CONFIGS = [
