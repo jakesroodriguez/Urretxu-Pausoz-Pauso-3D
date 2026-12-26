@@ -529,6 +529,11 @@
   transform: scale(0.95);
 }
 
+.ptc-btn-wave {
+  min-width: 64px;
+  min-height: 44px;
+}
+
 /* ---- Jauzi (Primary Circular Swiss EditorialButton Platter — 56x56px) ---- */
 .ptc-btn-jump {
   width: 56px;

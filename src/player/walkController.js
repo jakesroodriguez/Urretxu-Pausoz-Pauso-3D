@@ -18,9 +18,12 @@ const EYE_HEIGHT = 1.62;
 const MAX_STEP_HEIGHT = 0.38;
 const MAX_SLOPE_COS = 0.65; // ~49.5 deg max walkable slope
 
-const SNEAK_SPEED = 2.1;
-const WALK_SPEED = 4.2;
-const SPRINT_SPEED = 7.8;
+const SNEAK_SPEED = 1.05;
+const WALK_SPEED = 1.60;
+const SPRINT_SPEED = 4.10;
+// Speed measured from the captured actor's stride, scaled to this rig.
+const CAPTURE_WALK_SPEED = 1.10;
+const CAPTURE_RUN_SPEED = 2.84;
 const GROUND_ACCEL = 36.0;
 const GROUND_DECEL = 28.0;
 const AIR_ACCEL = 12.0;
@@ -337,6 +340,7 @@ export class WalkController {
     this.bobPhase = 0;
     this.bobWeight = 0;
     this.animPhase = 0;
+    this.gaitPhase = 0;
     this.idleTime = 0;
     this.avatarYaw = 0;
     this.jumpBlend = 0;
@@ -437,7 +441,7 @@ export class WalkController {
     this._avatar = this._createAvatar();
     this._avatar.root.visible = this.viewMode === 'third';
     this.scene.add(this._avatar.root);
-    this._loadCustomAvatar('./models/player_wooden.glb?v=2');
+    this._loadCustomAvatar('./models/player_wooden.glb?v=3');
 
     // Bind & attach DOM/window/document events
     this._bindEvents();
@@ -1141,8 +1145,8 @@ export class WalkController {
       this.isCrouching = false;
     }
 
-    // Moving or sprinting smoothly cancels an active greeting wave
-    if (inputMag > 0.05 || isSprinting) {
+    // Cancel a greeting on movement, even when sprint mode is left armed.
+    if (inputMag > 0.05) {
       this._waveTimer = 0;
     }
 
@@ -2048,10 +2052,15 @@ export class WalkController {
             walk: makeAction(findClip('Walk'), 0.0),
             run: makeAction(findClip('Run'), 0.0),
             sneak: makeAction(findClip('Sneak'), 0.0),
-            jump: makeAction(findClip('Jump'), 0.0),
+            jump: makeAction(findClip('Jump'), 0.0, THREE.LoopOnce),
             wave: makeAction(findClip('Wave'), 0.0, THREE.LoopOnce),
             sit: makeAction(findClip('Sit'), 0.0),
           };
+
+          // Both captured gaits start on left heel strike. Drive their phase
+          // together so blending at the start of a run keeps the same lead foot.
+          actions.walk?.setEffectiveTimeScale(0);
+          actions.run?.setEffectiveTimeScale(0);
 
           mixer.update(0);
           this._avatar.mixer = mixer;
@@ -2120,7 +2129,7 @@ export class WalkController {
       const moveBlend = smoothstep(0.12, 1.20, horizSpeed);
       const runBlend = smoothstep(WALK_SPEED * 1.05, SPRINT_SPEED * 0.85, horizSpeed);
 
-      const tSit = this.isSitting && a.actions.sit ? 1 : 0;
+      const tSit = a.actions.sit ? this._sitBlend : 0;
       const tActive = 1 - tSit;
       const tJump = this.jumpBlend * tActive;
       const tGround = (1 - this.jumpBlend) * tActive;
@@ -2162,16 +2171,25 @@ export class WalkController {
       const nWave = w.wave / sumW;
       const nSit = w.sit / sumW;
 
+      const walkDuration = a.actions.walk?.getClip().duration || 1;
+      const runDuration = a.actions.run?.getClip().duration || 1;
+      const walkCycles = clamp(horizSpeed / CAPTURE_WALK_SPEED, 0, 1.55) / walkDuration;
+      const runCycles = clamp(horizSpeed / CAPTURE_RUN_SPEED, 0, 1.55) / runDuration;
+      if (this.grounded) {
+        const cyclesPerSecond = THREE.MathUtils.lerp(walkCycles, runCycles, runBlend);
+        this.gaitPhase = (this.gaitPhase + dt * cyclesPerSecond) % 1;
+      }
+
       if (a.actions.idle) {
         a.actions.idle.setEffectiveWeight(nIdle);
       }
       if (a.actions.walk) {
         a.actions.walk.setEffectiveWeight(nWalk);
-        a.actions.walk.setEffectiveTimeScale(clamp(horizSpeed / 1.45, 0.50, 1.55));
+        a.actions.walk.time = this.gaitPhase * walkDuration;
       }
       if (a.actions.run) {
         a.actions.run.setEffectiveWeight(nRun);
-        a.actions.run.setEffectiveTimeScale(clamp(horizSpeed / 2.6, 0.75, 1.45));
+        a.actions.run.time = this.gaitPhase * runDuration;
       }
       if (a.actions.sneak) {
         a.actions.sneak.setEffectiveWeight(nSneak);

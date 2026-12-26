@@ -131,6 +131,7 @@ export function createTouchControls(rootEl, callbacks = {}) {
     onLookDelta,
     onLookEnd,
     onJump,
+    onWave,
     onToggleView,
     onInteract,
     onPinchLens,
@@ -282,9 +283,15 @@ export function createTouchControls(rootEl, callbacks = {}) {
   secondaryRow.appendChild(sprintBtn);
   actionsEl.appendChild(secondaryRow);
 
-  // 3c. Primary bottom-right thumb button: Jauzi
+  // 3c. Primary actions within reach of the right thumb
   const primaryRow = document.createElement('div');
   primaryRow.className = 'ptc-actions-row';
+
+  const waveBtn = document.createElement('button');
+  waveBtn.type = 'button';
+  waveBtn.className = 'ptc-btn ptc-btn-wave';
+  waveBtn.textContent = 'Agurtu';
+  primaryRow.appendChild(waveBtn);
 
   const jumpBtn = document.createElement('button');
   jumpBtn.type = 'button';
@@ -605,6 +612,8 @@ export function createTouchControls(rootEl, callbacks = {}) {
     isOverlayActive
   );
 
+  const waveBinding = bindTactileButton(waveBtn, () => onWave?.(), isOverlayActive);
+
   const sprintBinding = bindTactileButton(
     sprintBtn,
     () => {
@@ -636,6 +645,7 @@ export function createTouchControls(rootEl, callbacks = {}) {
     resetJoystick(true);
     resetLook(true);
     jumpBinding.release();
+    waveBinding.release();
     sprintBinding.release();
     cameraBinding.release();
     poiBinding.release();
@@ -755,6 +765,7 @@ export function createTouchControls(rootEl, callbacks = {}) {
       disposed = true;
 
       jumpBinding.dispose();
+      waveBinding.dispose();
       sprintBinding.dispose();
       cameraBinding.dispose();
       poiBinding.dispose();

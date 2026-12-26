@@ -278,7 +278,8 @@ const CARTOON_NPC_SPECS = [
     name: 'Miren',
     role: 'Bizilaguna',
     dialogueKey: 'miren',
-    modelUrl: './models/npc_elaine.glb?v=3',
+    modelUrl: './models/npc_elaine.glb?v=4',
+    strideSpeed: 0.99,
     headAnchorY: 1.92,
     startPos: { x: 2.2, z: 5.4 },
     waypoints: [
@@ -296,7 +297,8 @@ const CARTOON_NPC_SPECS = [
     name: 'Aitor',
     role: 'Urretxuarra',
     dialogueKey: 'aitor',
-    modelUrl: './models/npc_ed.glb?v=3',
+    modelUrl: './models/npc_ed.glb?v=4',
+    strideSpeed: 1.07,
     headAnchorY: 2.02,
     startPos: { x: -6.8, z: 4.5 },
     waypoints: [
@@ -315,7 +317,8 @@ const CARTOON_NPC_SPECS = [
     name: 'Jon',
     role: 'Bisitaria',
     dialogueKey: 'jon',
-    modelUrl: './models/npc_porl.glb?v=3',
+    modelUrl: './models/npc_porl.glb?v=4',
+    strideSpeed: 0.99,
     headAnchorY: 1.98,
     startPos: { x: -0.4, z: 0.9 },
     waypoints: [
@@ -567,7 +570,7 @@ export function createVoxelNpcs({ scene, camera, hudRoot }) {
           if (walkAct) {
             // Stagger stride phase across characters so they don't step in unison
             walkAct.time = (i * 0.33) * walkAct.getClip().duration;
-            walkAct.setEffectiveTimeScale(npc.speed / 1.24);
+            walkAct.setEffectiveTimeScale(npc.speed / spec.strideSpeed);
           }
           if (sitAct) {
             sitAct.time = (i * 0.27) * sitAct.getClip().duration;

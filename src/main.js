@@ -368,6 +368,7 @@ async function bootstrap() {
             onMove: (vec) => controller.setVirtualInput(vec),
             onLookDelta: (dx, dy) => controller.addLookDelta(dx, dy),
             onLookEnd: () => controller.endTouchLook(),
+            onWave: () => controller.triggerWave(),
             onJump: () => controller.triggerJump(),
             onToggleView: () => controller.toggleViewMode(),
             onInteract: () => {
@@ -1198,7 +1199,7 @@ async function bootstrap() {
       frameContext.camera = plazaScene.camera;
       frameContext.timeOfDay = plazaScene.getTimeOfDay();
       frameContext.weather = weatherAtmosphere ? weatherAtmosphere.getWeather() : currentWeather;
-      frameContext.isRunning = state.speed > 4.2;
+      frameContext.isRunning = state.speed > 2.75;
 
       plazaScene.update(dt, { introFlight: introStillActive });
       nightWindows?.update(dt, frameContext);

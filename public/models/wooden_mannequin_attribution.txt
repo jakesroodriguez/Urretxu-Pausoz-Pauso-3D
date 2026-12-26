@@ -2,3 +2,10 @@ Wooden mannequin - Rigged, by jgilhutton, adapted for this project (skeleton, an
 Source: https://www.blendswap.com/blends/view/74733
 License: Creative Commons Attribution 3.0, https://creativecommons.org/licenses/by/3.0/
 The original license notice is included in the source archive.
+
+The data used in this project was obtained from mocap.cs.cmu.edu.
+CMU Graphics Lab Motion Capture Database, NSF Grant #0196217.
+Takes 35_01, 35_02, 35_19, 113_27 and 118_01, in Bruce Hahne's BVH conversion,
+retargeted and edited for the mannequin and the three resident characters.
+Original collection: https://mocap.cs.cmu.edu/
+BVH files and usage terms: https://github.com/una-dinosauria/cmu-mocap/tree/09a07f54f3bbb58797325f009282d0b2048a2871

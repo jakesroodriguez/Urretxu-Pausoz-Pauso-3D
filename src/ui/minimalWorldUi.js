@@ -71,20 +71,12 @@ export function createMinimalWorldUi(
     onOpenMap();
   });
 
-  sitBtn.addEventListener('pointerdown', (e) => {
-    e.stopPropagation();
-    if (mobile) {
-      e.preventDefault();
-      onSitToggle();
-    }
-  });
+  sitBtn.addEventListener('pointerdown', stopProp);
   sitBtn.addEventListener('mousedown', stopProp);
   sitBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     sitBtn.blur();
-    if (!mobile) {
-      onSitToggle();
-    }
+    onSitToggle();
   });
 
   function hideHint() {
