@@ -43,6 +43,8 @@ export function createIntroFlyIn({
   controller,
   renderer = null,
   onDroneWind = null,
+  onBlurKinematics = null,
+  onRenderFrame = null,
   onComplete = () => {},
 }) {
   let activeDuration = 3.65;
@@ -69,7 +71,7 @@ export function createIntroFlyIn({
   let smoothBlurStrength = 0;
   let prevShadowAutoUpdate = null;
 
-  const motionBlur = createFpvMotionBlur();
+  const motionBlur = onBlurKinematics ? null : createFpvMotionBlur();
 
   // Preallocated scratch vectors & quaternions (zero per-frame allocations)
   const wp0 = new THREE.Vector3();
@@ -124,7 +126,11 @@ export function createIntroFlyIn({
     smoothLatY = 0;
     smoothRollBlur = 0;
     smoothBlurStrength = 0;
-    motionBlur.setKinematics({ strength: 0 });
+    if (onBlurKinematics) {
+      onBlurKinematics({ strength: 0 });
+    } else {
+      motionBlur?.setKinematics({ strength: 0 });
+    }
     onDroneWind?.(0);
   }
 
@@ -356,7 +362,7 @@ export function createIntroFlyIn({
     smoothRollBlur += (targetRoll - smoothRollBlur) * mbAlpha;
     smoothBlurStrength += (blurEnvelope - smoothBlurStrength) * mbAlpha;
 
-    motionBlur.setKinematics({
+    const kine = {
       forward: smoothFwdBlur,
       lateralX: smoothLatX,
       lateralY: smoothLatY,
@@ -365,7 +371,12 @@ export function createIntroFlyIn({
       focusX: 0.5,
       focusY: 0.48,
       time: elapsed,
-    });
+    };
+    if (onBlurKinematics) {
+      onBlurKinematics(kine);
+    } else {
+      motionBlur?.setKinematics(kine);
+    }
     onDroneWind?.(clamp(speedNorm * blurEnvelope * 1.12, 0, 1));
 
     if (!avatarHiddenForMerge && rawT >= 0.91 && controller.getState().viewMode === 'first') {
@@ -382,11 +393,21 @@ export function createIntroFlyIn({
   }
 
   function renderFrame(ren, scene, cam) {
-    motionBlur.render(ren, scene, cam);
+    if (onRenderFrame) {
+      onRenderFrame();
+    } else {
+      motionBlur?.render(ren, scene, cam);
+    }
   }
 
   function warmUp(ren, scene, cam) {
-    motionBlur.warmUp(ren, scene, cam);
+    if (onBlurKinematics && onRenderFrame) {
+      onBlurKinematics({ strength: 0.28, forward: 0.032 });
+      onRenderFrame();
+      onBlurKinematics({ strength: 0 });
+    } else {
+      motionBlur?.warmUp(ren, scene, cam);
+    }
   }
 
   function cancel() {
@@ -431,7 +452,7 @@ export function createIntroFlyIn({
 
   function dispose() {
     cancel();
-    motionBlur.dispose();
+    motionBlur?.dispose();
   }
 
   return {

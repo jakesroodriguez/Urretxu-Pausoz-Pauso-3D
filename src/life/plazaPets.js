@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { createSharedGLTFLoader } from '../utils/sharedDraco.js';
 
 /**
  * Low-Poly Rigged & Animated Plaza Dogs and Cats for Plaza Iparragirre (Urretxu).
@@ -280,25 +279,8 @@ export function createPlazaPets({ scene } = {}) {
     }
   }
 
-  const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath('./draco/');
-  let dracoDisposed = false;
-  let pendingLoads = DOG_CONFIGS.length + 1;
-  const disposeDracoLoader = () => {
-    if (!dracoDisposed) {
-      dracoDisposed = true;
-      dracoLoader.dispose();
-    }
-  };
-  const onAssetSettled = () => {
-    pendingLoads--;
-    if (pendingLoads <= 0) {
-      disposeDracoLoader();
-    }
-  };
-
-  const loader = new GLTFLoader();
-  loader.setDRACOLoader(dracoLoader);
+  const onAssetSettled = () => {};
+  const loader = createSharedGLTFLoader();
 
   // 1. Load Quaternius CC0 Low-Poly Dogs (Shiba Inu & Husky)
   for (let dIdx = 0; dIdx < DOG_CONFIGS.length; dIdx++) {

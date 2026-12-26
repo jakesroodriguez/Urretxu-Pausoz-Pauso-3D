@@ -4,7 +4,7 @@ import { createSharedGLTFLoader } from '../utils/sharedDraco.js';
 import { isMobileDevice } from '../utils/device.js';
 
 const EXCLUDED_COLLIDER_REGEX = /cloud|nube|sky|cielo|col_06|hojas_caidas|_copa|copas_merged|cesped_iglesia|follaje_|ayto_banderas|estatua_figura|static_col_07_props|ikastola_rotulo|mural_conduccion|silleria_almohadillada|ladera_este_arbustos|plomos_vidrieras|valla_galvanizada_malla|barandillas_totem|bicicleta_|prop_|alcorques_|farolas_|troncos_merged|montes_horizonte|ladera_extendida|hierba_campa|tirolina_cable_acero|tirolina_banda_arena|parque_torre_redes|m07_arbol_navidad|m07_luces_navidad|m06_topiarios|m06_mastil_ikurrina|ikurrina_bandera_viento/i;
-const MAX_COLLIDER_MIN_Y = 5.8;
+const DEFAULT_MAX_COLLIDER_MIN_Y = 8.5;
 
 const _triV0 = new THREE.Vector3();
 const _triV1 = new THREE.Vector3();
@@ -58,8 +58,8 @@ const THIRD_PERSON_FRAMING = {
   '1x': { dist: 3.90, pivotY: 1.60, heightBias: 0.35, shoulderX: 0.32, lookAhead: 6.0 },
 };
 
-const THIRD_PERSON_MIN_DIST = 0.55;
-const CAMERA_WALL_MARGIN = 0.28;
+const THIRD_PERSON_MIN_DIST = 0.68;
+const CAMERA_WALL_MARGIN = 0.34;
 
 const VOID_RESPAWN_Y = -8.0;
 
@@ -103,7 +103,7 @@ function isEditableElement(el) {
  * Extracts valid walkable/collidable world-space triangles from `sourceGeometry`
  * directly into a compact Float32Array (zero intermediate Vector3/BufferGeometry GC).
  */
-function extractWorldTriangles(sourceGeometry, worldMatrix) {
+function extractWorldTriangles(sourceGeometry, worldMatrix, maxColliderMinY = DEFAULT_MAX_COLLIDER_MIN_Y) {
   const posAttr = sourceGeometry?.attributes?.position;
   if (!posAttr || posAttr.count < 3) return null;
 
@@ -167,7 +167,7 @@ function extractWorldTriangles(sourceGeometry, worldMatrix) {
         continue;
       }
 
-      if (y0 > MAX_COLLIDER_MIN_Y && y1 > MAX_COLLIDER_MIN_Y && y2 > MAX_COLLIDER_MIN_Y) {
+      if (y0 > maxColliderMinY && y1 > maxColliderMinY && y2 > maxColliderMinY) {
         continue;
       }
 
@@ -214,7 +214,7 @@ function extractWorldTriangles(sourceGeometry, worldMatrix) {
         continue;
       }
 
-      if (_triV0.y > MAX_COLLIDER_MIN_Y && _triV1.y > MAX_COLLIDER_MIN_Y && _triV2.y > MAX_COLLIDER_MIN_Y) {
+      if (_triV0.y > maxColliderMinY && _triV1.y > maxColliderMinY && _triV2.y > maxColliderMinY) {
         continue;
       }
 
@@ -451,11 +451,10 @@ export class WalkController {
    * Builds a world-space BVH collider entry { geometry, bvh, walkableBounds }
    * from solid meshes inside plazaRoot.
    */
-  _buildColliderData(plazaRoot, metadata = null) {
+  _collectColliderPositions(plazaRoot, metadata = null) {
     if (!plazaRoot) {
       return {
-        geometry: null,
-        bvh: null,
+        mergedArray: null,
         walkableBounds: parseWalkableBounds(metadata, null),
       };
     }
@@ -467,6 +466,12 @@ export class WalkController {
     const instanceMatrix = new THREE.Matrix4();
     const combinedMatrix = new THREE.Matrix4();
 
+    const maxColliderMinY = Number.isFinite(metadata?.maxColliderMinY)
+      ? metadata.maxColliderMinY
+      : Number.isFinite(metadata?.walkableBounds?.maxY)
+        ? metadata.walkableBounds.maxY + CAPSULE_HEIGHT + 2.5
+        : DEFAULT_MAX_COLLIDER_MIN_Y;
+
     plazaRoot.traverse((obj) => {
       if (!obj.isMesh || !obj.geometry) return;
       if (shouldExcludeFromCollider(obj, plazaRoot)) return;
@@ -475,7 +480,7 @@ export class WalkController {
         for (let i = 0; i < obj.count; i++) {
           obj.getMatrixAt(i, instanceMatrix);
           combinedMatrix.multiplyMatrices(obj.matrixWorld, instanceMatrix);
-          const chunk = extractWorldTriangles(obj.geometry, combinedMatrix);
+          const chunk = extractWorldTriangles(obj.geometry, combinedMatrix, maxColliderMinY);
           if (chunk) {
             chunks.push(chunk);
             totalFloats += chunk.length;
@@ -487,9 +492,9 @@ export class WalkController {
         }
         if (obj.geometry.boundingBox) {
           _colliderWorldBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
-          if (_colliderWorldBox.min.y > MAX_COLLIDER_MIN_Y) return;
+          if (_colliderWorldBox.min.y > maxColliderMinY) return;
         }
-        const chunk = extractWorldTriangles(obj.geometry, obj.matrixWorld);
+        const chunk = extractWorldTriangles(obj.geometry, obj.matrixWorld, maxColliderMinY);
         if (chunk) {
           chunks.push(chunk);
           totalFloats += chunk.length;
@@ -499,8 +504,7 @@ export class WalkController {
 
     if (totalFloats < 9) {
       return {
-        geometry: null,
-        bvh: null,
+        mergedArray: null,
         walkableBounds: parseWalkableBounds(metadata, null),
       };
     }
@@ -510,6 +514,18 @@ export class WalkController {
     for (let i = 0; i < chunks.length; i++) {
       mergedArray.set(chunks[i], offset);
       offset += chunks[i].length;
+    }
+
+    return {
+      mergedArray,
+      walkableBounds: parseWalkableBounds(metadata, null),
+    };
+  }
+
+  _buildColliderData(plazaRoot, metadata = null) {
+    const { mergedArray, walkableBounds } = this._collectColliderPositions(plazaRoot, metadata);
+    if (!mergedArray) {
+      return { geometry: null, bvh: null, walkableBounds };
     }
 
     const merged = new THREE.BufferGeometry();
@@ -534,6 +550,113 @@ export class WalkController {
       bvh,
       walkableBounds: parseWalkableBounds(metadata, geometry?.boundingBox || null),
     };
+  }
+
+  _ensureBvhWorker() {
+    if (!this._bvhWorkerPending) this._bvhWorkerPending = new Map();
+    if (!this._bvhWorkerReqId) this._bvhWorkerReqId = 0;
+    if (this._bvhWorker) return this._bvhWorker;
+    if (typeof Worker === 'undefined') return null;
+    try {
+      const w = new Worker(new URL('./bvhWorker.js', import.meta.url), { type: 'module' });
+      w.onmessage = (event) => {
+        const { id, positionsBuffer, serialized, error } = event.data || {};
+        const pending = this._bvhWorkerPending.get(id);
+        if (!pending) return;
+        this._bvhWorkerPending.delete(id);
+        if (error) {
+          pending.reject(new Error(error));
+        } else {
+          pending.resolve({ positionsBuffer, serialized });
+        }
+      };
+      w.onerror = (err) => {
+        for (const pending of this._bvhWorkerPending.values()) {
+          pending.reject(err);
+        }
+        this._bvhWorkerPending.clear();
+        this._bvhWorker = null;
+      };
+      this._bvhWorker = w;
+      return w;
+    } catch {
+      return null;
+    }
+  }
+
+  async _buildColliderDataAsync(plazaRoot, metadata = null) {
+    const { mergedArray } = this._collectColliderPositions(plazaRoot, metadata);
+    if (!mergedArray) {
+      return { geometry: null, bvh: null, walkableBounds: parseWalkableBounds(metadata, null) };
+    }
+
+    const worker = this._ensureBvhWorker();
+    if (!worker) {
+      return this._buildColliderData(plazaRoot, metadata);
+    }
+
+    try {
+      const reqId = ++this._bvhWorkerReqId;
+      const result = await new Promise((resolve, reject) => {
+        this._bvhWorkerPending.set(reqId, { resolve, reject });
+        worker.postMessage({ id: reqId, positionsBuffer: mergedArray.buffer }, [mergedArray.buffer]);
+      });
+
+      const returnedPos = new Float32Array(result.positionsBuffer);
+      const merged = new THREE.BufferGeometry();
+      merged.setAttribute('position', new THREE.BufferAttribute(returnedPos, 3));
+      merged.computeBoundingBox();
+      merged.computeBoundingSphere();
+
+      const bvh = MeshBVH.deserialize(result.serialized, merged);
+      merged.boundsTree = bvh;
+
+      return {
+        geometry: merged,
+        bvh,
+        walkableBounds: parseWalkableBounds(metadata, merged.boundingBox || null),
+      };
+    } catch (err) {
+      console.warn('[WalkController] BVH worker fallback to sync:', err);
+      return this._buildColliderData(plazaRoot, metadata);
+    }
+  }
+
+  async prebuildColliderAsync(sceneId, plazaRoot, metadata = null) {
+    if (!sceneId || this._colliderCache.has(sceneId)) {
+      return this._colliderCache.get(sceneId) || null;
+    }
+    const entry = await this._buildColliderDataAsync(plazaRoot, metadata);
+    this._colliderCache.set(sceneId, entry);
+    return entry;
+  }
+
+  async buildColliderAsync(plazaRoot, metadata = null, sceneId = null) {
+    this._disposeCollider();
+    if (sceneId && this._colliderCache.has(sceneId)) {
+      const entry = this._colliderCache.get(sceneId);
+      this.colliderGeometry = entry.geometry;
+      this.colliderBVH = entry.bvh;
+      this._walkableBounds = entry.walkableBounds;
+      return;
+    }
+    const entry = await this._buildColliderDataAsync(plazaRoot, metadata);
+    if (sceneId) {
+      this._colliderCache.set(sceneId, entry);
+    }
+    this.colliderGeometry = entry.geometry;
+    this.colliderBVH = entry.bvh;
+    this._walkableBounds = entry.walkableBounds;
+  }
+
+  evictColliderCache(sceneId) {
+    const entry = this._colliderCache.get(sceneId);
+    if (!entry) return;
+    this._colliderCache.delete(sceneId);
+    if (entry.geometry && entry.geometry !== this.colliderGeometry) {
+      entry.geometry.boundsTree = null;
+      entry.geometry.dispose();
+    }
   }
 
   /**
@@ -1739,6 +1862,9 @@ export class WalkController {
     }
 
     this.camera.position.copy(this._thirdCamPos);
+    if (this._avatar?.root) {
+      this._avatar.root.visible = this.viewMode === 'third' && this._thirdCamDist >= 0.78;
+    }
 
     // Look slightly ahead along the player's aim direction through the shoulder pivot
     this._camLookTarget
@@ -2436,6 +2562,11 @@ export class WalkController {
     this.domElement.removeEventListener('contextmenu', this._onContextMenu);
 
     this.unlockPointer();
+    if (this._bvhWorker) {
+      this._bvhWorker.terminate();
+      this._bvhWorker = null;
+    }
+    this._bvhWorkerPending.clear();
     this._disposeCollider();
     for (const entry of this._colliderCache.values()) {
       if (entry.geometry) {

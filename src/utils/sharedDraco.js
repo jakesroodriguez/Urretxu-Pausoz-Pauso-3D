@@ -1,6 +1,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+import { getSharedKtx2Loader, getSharedMeshoptDecoder } from './sharedKtx2.js';
+
+let bvhPatched = false;
+export function ensureGlobalBvhRaycast() {
+  if (bvhPatched) return;
+  bvhPatched = true;
+  THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+  THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
+  THREE.Mesh.prototype.raycast = acceleratedRaycast;
+}
 
 let sharedDracoLoader = null;
 
@@ -10,6 +21,7 @@ let sharedDracoLoader = null;
  */
 export function getSharedDracoLoader() {
   THREE.Cache.enabled = true;
+  ensureGlobalBvhRaycast();
   if (!sharedDracoLoader) {
     sharedDracoLoader = new DRACOLoader();
     sharedDracoLoader.setDecoderPath('./draco/');
@@ -21,10 +33,13 @@ export function getSharedDracoLoader() {
 }
 
 /**
- * Creates a GLTFLoader pre-attached to the shared singleton DRACOLoader.
+ * Creates a GLTFLoader pre-attached to shared Draco, KTX2 (BasisU), and Meshopt decoders.
  */
-export function createSharedGLTFLoader() {
+export function createSharedGLTFLoader(renderer = null) {
+  ensureGlobalBvhRaycast();
   const loader = new GLTFLoader();
   loader.setDRACOLoader(getSharedDracoLoader());
+  loader.setKTX2Loader(getSharedKtx2Loader(renderer));
+  loader.setMeshoptDecoder(getSharedMeshoptDecoder());
   return loader;
 }

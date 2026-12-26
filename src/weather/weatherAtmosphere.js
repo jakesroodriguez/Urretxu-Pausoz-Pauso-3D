@@ -4,9 +4,9 @@ export const VALID_WEATHERS = Object.freeze(['clear', 'sirimiri', 'snow', 'fog']
 
 const WEATHER_SET = new Set(VALID_WEATHERS);
 
-const LOSA_RE = /^MAT_Losa_Plaza/i;
-const CESPED_RE = /^MAT_Verde_Cesped/i;
-const TEJA_RE = /^MAT_Teja_/i;
+const LOSA_RE = /^(MAT_Losa_Plaza|MAT_Granito_Explanada|MAT_Granito_Escalon|MAT_Adoquin_|MAT_Asfalto_|MAT_Hormigon_|MAT_Gradas_Composite|MAT_Plaza_Losas|MAT_.*_Pavimento)/i;
+const CESPED_RE = /^(MAT_Verde_Cesped|MAT_Cesped_Ladera|MAT_Tierra_)/i;
+const TEJA_RE = /^(MAT_Teja_|MAT_Igl_Teja|MAT_Ayto_Teja|MAT_Iglesia_Teja|MAT_Eroski_Mansarda_Pizarra)/i;
 
 const MATERIAL_LERP_RATE = 2.6;
 const FOG_LERP_RATE = 2.2;
@@ -344,9 +344,25 @@ export function createWeatherAtmosphere({ scene, root, getClearFog }) {
    * @param {object} [options]
    * @param {'day' | 'morning' | 'sunset' | 'night'} [options.timeOfDay]
    */
+  function setRoot(nextRoot) {
+    if (disposed) return;
+    for (let i = 0; i < trackedMaterials.length; i += 1) {
+      const entry = trackedMaterials[i];
+      if (entry.hasRoughness) {
+        entry.mat.roughness = entry.baseRoughness;
+      }
+      if (entry.baseColor && entry.mat.color) {
+        entry.mat.color.copy(entry.baseColor);
+      }
+    }
+    trackedMaterials.length = 0;
+    seenMaterials.clear();
+    scanRoot(nextRoot);
+  }
+
   function update(dt, options) {
     if (disposed) return;
-    const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 10) : 0;
+    const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.05) : 0;
     if (safeDt === 0) return;
 
     const matAlpha = 1 - Math.exp(-MATERIAL_LERP_RATE * safeDt);
@@ -393,6 +409,7 @@ export function createWeatherAtmosphere({ scene, root, getClearFog }) {
   }
 
   return {
+    setRoot,
     setWeather,
     getWeather,
     update,

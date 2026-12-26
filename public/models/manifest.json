@@ -1,0 +1,86 @@
+{
+  "version": 2,
+  "scenes": {
+    "iparragirre-plaza": {
+      "metaUrl": "./models/plaza_metadata.json",
+      "tiers": {
+        "ultra": {
+          "glbUrl": "./models/plaza.glb",
+          "url": "./models/plaza.glb",
+          "bytes": 23410400,
+          "mb": 22.326,
+          "warnings": 94
+        },
+        "high": {
+          "glbUrl": "./models/plaza_high.glb",
+          "url": "./models/plaza_high.glb",
+          "bytes": 16410204,
+          "mb": 15.65,
+          "warnings": 94
+        },
+        "mobile": {
+          "glbUrl": "./models/plaza_mobile.glb",
+          "url": "./models/plaza_mobile.glb",
+          "bytes": 7370548,
+          "mb": 7.029,
+          "warnings": 94
+        }
+      },
+      "updatedAt": "2026-12-26T11:54:03.357Z"
+    },
+    "gernikako-arbola-plaza": {
+      "metaUrl": "./models/gernikako_arbola_metadata.json",
+      "tiers": {
+        "ultra": {
+          "glbUrl": "./models/gernikako_arbola.glb",
+          "url": "./models/gernikako_arbola.glb",
+          "bytes": 21347948,
+          "mb": 20.359,
+          "warnings": 94
+        },
+        "high": {
+          "glbUrl": "./models/gernikako_arbola_high.glb",
+          "url": "./models/gernikako_arbola_high.glb",
+          "bytes": 13443728,
+          "mb": 12.821,
+          "warnings": 94
+        },
+        "mobile": {
+          "glbUrl": "./models/gernikako_arbola_mobile.glb",
+          "url": "./models/gernikako_arbola_mobile.glb",
+          "bytes": 5099024,
+          "mb": 4.863,
+          "warnings": 94
+        }
+      },
+      "updatedAt": "2026-12-26T11:54:28.797Z"
+    },
+    "pagoeta-plaza": {
+      "metaUrl": "./models/pagoeta_metadata.json",
+      "tiers": {
+        "ultra": {
+          "glbUrl": "./models/pagoeta_plaza.glb",
+          "url": "./models/pagoeta_plaza.glb",
+          "bytes": 19025576,
+          "mb": 18.144,
+          "warnings": 90
+        },
+        "high": {
+          "glbUrl": "./models/pagoeta_plaza_high.glb",
+          "url": "./models/pagoeta_plaza_high.glb",
+          "bytes": 13473456,
+          "mb": 12.849,
+          "warnings": 90
+        },
+        "mobile": {
+          "glbUrl": "./models/pagoeta_plaza_mobile.glb",
+          "url": "./models/pagoeta_plaza_mobile.glb",
+          "bytes": 6171280,
+          "mb": 5.885,
+          "warnings": 90
+        }
+      },
+      "updatedAt": "2026-12-26T11:31:42.890Z"
+    }
+  }
+}

@@ -2,6 +2,7 @@ import { createUrretxuMap } from './map/urretxuMap.js';
 import { createPreloader } from './ui/preloader.js';
 import { isMobileDevice } from './utils/device.js';
 import { DEFAULT_TIME_OF_DAY } from './scene/lighting/defaults.js';
+import { isPerfPanelRequested } from './utils/perfPanel.js';
 
 const TIME_LABELS = {
   day: 'Eguna',
@@ -89,6 +90,7 @@ async function bootstrap() {
   let activeSceneId = null;
   let loadedRoot = null;
   let switchingScene = false;
+  let switchGenerationId = 0;
   let activeLoadingLabel = 'Plaza';
   let currentTimeOfDay = DEFAULT_TIME_OF_DAY;
   let currentWeather = 'clear';
@@ -243,8 +245,7 @@ async function bootstrap() {
   }
 
   function applyLocationExtrasVisibility(sceneId) {
-    const isCustomIsolated = sceneId === 'santa-barbara' || sceneId === 'gernikako-arbola-plaza';
-    const hasInfoPoints = sceneId !== 'santa-barbara';
+    const isCustomIsolated = sceneId === 'gernikako-arbola-plaza';
 
     spatialAudio?.setLocationPreset?.(sceneId);
 
@@ -252,7 +253,7 @@ async function bootstrap() {
     voxelPigeons?.setLocationPreset?.(sceneId, loadedRoot);
 
     infoPoints?.setLocationPreset?.(sceneId);
-    infoPoints?.setHidden?.(!hasInfoPoints);
+    infoPoints?.setHidden?.(false);
 
     plazaLivingDetails?.attachRoot?.(loadedRoot);
     plazaLivingDetails?.setLocationPreset?.(sceneId);
@@ -265,9 +266,7 @@ async function bootstrap() {
       return;
     }
     voxelNpcs?.setLocationPreset?.(sceneId);
-    if (!photoModeOpen) {
-      voxelNpcs?.setHidden?.(false);
-    }
+    voxelNpcs?.setHidden?.(photoModeOpen);
     plazaPets?.setLocationPreset?.(sceneId);
     if (plazaPets?.group) plazaPets.group.visible = true;
     if (plazaLivingDetails?.group) plazaLivingDetails.group.visible = true;
@@ -368,8 +367,8 @@ async function bootstrap() {
             onMove: (vec) => controller.setVirtualInput(vec),
             onLookDelta: (dx, dy) => controller.addLookDelta(dx, dy),
             onLookEnd: () => controller.endTouchLook(),
-            onWave: () => controller.triggerWave(),
             onJump: () => controller.triggerJump(),
+            onWave: () => controller.triggerWave(),
             onToggleView: () => controller.toggleViewMode(),
             onInteract: () => {
               if (infoPoints) {
@@ -414,7 +413,7 @@ async function bootstrap() {
                 controller.unlockPointer();
               }
               hud?.setChromeHidden?.(true);
-              voxelNpcs?.setHidden?.(photoModeOpen);
+              voxelNpcs?.setHidden?.(photoModeOpen || activeSceneId === 'gernikako-arbola-plaza');
               syncModalState();
             },
             onToggleLens: () => {
@@ -682,6 +681,9 @@ async function bootstrap() {
           const mapped = 15 + Math.round(Math.max(0, Math.min(100, pct)) * 0.72);
           setLoadProgress(mapped, `${activeLoadingLabel} deskargatzen (${Math.round(pct)}%)…`, false);
         },
+        onEvictScene: (evictedId) => {
+          controller?.evictColliderCache?.(evictedId);
+        },
       });
 
       controller = new WalkController({
@@ -701,6 +703,8 @@ async function bootstrap() {
         controller,
         renderer: plazaScene.renderer,
         onDroneWind: (intensity) => spatialAudio?.setDroneWind?.(intensity),
+        onBlurKinematics: (kine) => plazaScene.setFpvMotionBlur?.(kine),
+        onRenderFrame: () => plazaScene.render(),
         onComplete: () => {
           syncModalState();
           minimalWorldUi?.show({ showHint: true });
@@ -962,6 +966,7 @@ async function bootstrap() {
 
       // Sync deferred subsystems to the active scene, lighting & weather
       applyLocationExtrasVisibility(activeSceneId || 'iparragirre-plaza');
+      plazaScene.rebuildGtaoExclusions?.();
       nightWindows?.update?.(2.0, { timeOfDay: currentTimeOfDay });
       weatherParticles?.setWeather?.(currentWeather);
       weatherAtmosphere?.setWeather?.(currentWeather);
@@ -984,6 +989,7 @@ async function bootstrap() {
     if (targetId === activeSceneId && ready) {
       return;
     }
+    const genId = ++switchGenerationId;
 
     const cfg = SCENE_CONFIGS[targetId];
     const isFirstLoad = !ready;
@@ -995,10 +1001,12 @@ async function bootstrap() {
 
     // Fetch metadata JSON (cached if prefetched) and attach cached plaza (or load on demand)
     const nextMeta = await fetchSceneMetadata(targetId);
+    if (genId !== switchGenerationId) return;
     if (!isPreloaded && !bootPreloading) {
       setLoadProgress(15, `${cfg.label} deskargatzen…`, false);
     }
     const { root } = await plazaScene.loadPlaza(cfg.glbUrl, nextMeta, targetId);
+    if (genId !== switchGenerationId) return;
 
     metadata = nextMeta;
     activeSceneId = targetId;
@@ -1014,7 +1022,8 @@ async function bootstrap() {
       }
       await new Promise((r) => requestAnimationFrame(r));
     }
-    controller.buildCollider(root, metadata, targetId);
+    await controller.buildColliderAsync(root, metadata, targetId);
+    if (genId !== switchGenerationId) return;
 
     if (!isPreloaded && !bootPreloading) {
       setLoadProgress(97, 'Ibilaldia prestatzen…', false);
@@ -1027,11 +1036,13 @@ async function bootstrap() {
 
     // Sync already-loaded deferred subsystems if switching scenes later
     spatialAudio?.setRoot?.(root);
+    weatherAtmosphere?.setRoot?.(root);
     if (createNightWindowsFn) {
       nightWindows?.dispose?.();
       nightWindows = createNightWindowsFn({ root });
     }
     applyLocationExtrasVisibility(targetId);
+    plazaScene.rebuildGtaoExclusions?.();
 
     // Sync unified 360° sky, lighting, shadow map & compile shaders BEFORE revealing canvas
     const targetTime = isFirstLoad ? DEFAULT_TIME_OF_DAY : plazaScene.getTimeOfDay();
@@ -1059,9 +1070,6 @@ async function bootstrap() {
     }
 
     ready = true;
-    if (window.__PLAZA_APP__) {
-      window.__PLAZA_APP__.metadata = metadata;
-    }
     if (!bootPreloading) {
       hud?.setLoadingProgress?.(100, 'Plaza prest dago');
       hud?.setReady?.(metadata);
@@ -1106,6 +1114,7 @@ async function bootstrap() {
       // Make sure ambient life, flags, pigeons & NPCs are initialized BEFORE diving
       // so zero shader/module allocations occur mid-flight and nothing stalls during FPV!
       await ensureDeferredSubsystems();
+      plazaScene?.rebuildGtaoExclusions?.();
       applyLocationExtrasVisibility(targetSceneId);
 
       // Prime and render frame 0 of the TARGET plaza while the 2D Urretxu map is still opaque
@@ -1149,6 +1158,13 @@ async function bootstrap() {
     let fpsFrames = 0;
     let fpsAccum = 0;
     let currentFps = 60;
+    let perfPanel = null;
+    if (isPerfPanelRequested()) {
+      import('./utils/perfPanel.js').then(({ createPerfPanel }) => {
+        perfPanel = createPerfPanel(plazaScene.renderer);
+        window.__PLAZA_APP__.getPerfStats = () => perfPanel.getStats();
+      });
+    }
     const framePlayerPos = { x: 0, y: 0, z: 0 };
     const frameContext = {
       playerPos: framePlayerPos,
@@ -1172,6 +1188,7 @@ async function bootstrap() {
 
       const rawDt = (now - lastTime) / 1000;
       lastTime = now;
+      perfPanel?.begin(now);
       const dt = Math.min(Math.max(rawDt, 0.0001), 0.05);
 
       fpsFrames += 1;
@@ -1225,6 +1242,7 @@ async function bootstrap() {
 
       if (introStillActive) {
         introFlyIn.renderFrame(plazaScene.renderer, plazaScene.scene, plazaScene.camera);
+        perfPanel?.end();
         return;
       }
 
@@ -1235,15 +1253,14 @@ async function bootstrap() {
         : Boolean(findNearestBenchFn?.(state.x, state.z, 2.25, activeSceneId || 'iparragirre-plaza'));
       minimalWorldUi?.setBenchPrompt({ visible: nearBench, sitting: isSittingNow });
 
-      if (activeSceneId !== 'santa-barbara') {
-        infoPoints?.update(dt, state);
-      }
+      infoPoints?.update(dt, state);
 
       if (fireworks?.isActive()) {
         fireworks.update(dt);
       }
 
       plazaScene.render();
+      perfPanel?.end();
       hud?.updatePlayerState?.(state, currentFps);
     }
 
@@ -1274,7 +1291,7 @@ async function bootstrap() {
     setLens: (l) => applyLens(l, false),
     getCurrentDpr: () => plazaScene?.getCurrentDpr?.() ?? 1,
     setViewMode: (m) => controller?.setViewMode?.(m),
-    teleport: (id) => teleportById(id),
+    teleport: (id) => (id && typeof id === 'object' ? controller?.teleportTo?.(id) : teleportById(id)),
     openInfo: (id) => (id ? infoPoints?.openById?.(id) : infoPoints?.openActivePoint?.()),
     closeInfo: () => infoPoints?.closeModal?.(),
     getActivePoi: () => infoPoints?.getActivePoint?.() ?? null,
@@ -1288,7 +1305,11 @@ async function bootstrap() {
         hud?.setTouchEnabled?.(false);
       }
     },
-    metadata,
+    setQualityProfile: (p) => plazaScene?.setQualityProfile?.(p),
+    getQualityProfile: () => plazaScene?.getQualityProfile?.() ?? null,
+    get metadata() {
+      return metadata;
+    },
   };
 
   async function fetchGlbBufferWithProgress(url, expectedBytes, onChunkProgress) {
@@ -1329,135 +1350,72 @@ async function bootstrap() {
     return merged.buffer;
   }
 
+  async function fetchManifest() {
+    try {
+      const resp = await fetch('./models/manifest.json', { cache: 'no-cache' });
+      if (!resp.ok) return null;
+      return await resp.json();
+    } catch {
+      return null;
+    }
+  }
+
+  function applyManifestToConfigs(manifest) {
+    if (!manifest?.scenes) return;
+    const profileId = plazaScene?.getQualityProfile?.()?.assetTier || (isTouchDevice() ? 'mobile' : 'ultra');
+    for (const sceneId of Object.keys(SCENE_CONFIGS)) {
+      const entry = manifest.scenes[sceneId];
+      if (!entry) continue;
+      const tier = entry.tiers?.[profileId] || entry.tiers?.high || entry.default;
+      if (tier?.glbUrl) SCENE_CONFIGS[sceneId].glbUrl = tier.glbUrl;
+      if (Number.isFinite(tier?.bytes)) EXPECTED_GLB_BYTES[sceneId] = tier.bytes;
+      if (entry.metaUrl) SCENE_CONFIGS[sceneId].metaUrl = entry.metaUrl;
+    }
+  }
+
   // ============================================================================
-  // 7. Pipelined Parallel Boot Preloader: Downloads -> Draco Workers -> BVH
+  // 7. Fast Non-Blocking Boot (< 0.6s) + Worker Prefetch Pipeline
   // ============================================================================
+  async function backgroundPrefetchRemaining() {
+    if (!plazaScene || !controller) return;
+    const maxResident = plazaScene.getQualityProfile?.()?.maxResidentScenes ?? 1;
+    const queue = maxResident <= 1 ? ['iparragirre-plaza'] : PRELOAD_ORDER;
+
+    for (const sceneId of queue) {
+      if (switchingScene || plazaScene.isScenePreloaded(sceneId)) continue;
+      const cfg = SCENE_CONFIGS[sceneId];
+      const expected = EXPECTED_GLB_BYTES[sceneId] || 2500000;
+      try {
+        const [meta, buffer] = await Promise.all([
+          fetchSceneMetadata(sceneId),
+          fetchGlbBufferWithProgress(cfg.glbUrl, expected, () => {}),
+        ]);
+        if (switchingScene || plazaScene.isScenePreloaded(sceneId)) continue;
+        const { root } = await plazaScene.preloadPlaza(cfg.glbUrl, meta, sceneId, buffer);
+        await controller.prebuildColliderAsync(sceneId, root, meta);
+      } catch (err) {
+        console.warn(`[PlazaWalkthrough] Background prefetch warning (${sceneId}):`, err);
+      }
+      await new Promise((r) => setTimeout(r, 40));
+    }
+  }
+
   async function preloadAllLocations() {
     try {
-      preloader.setProgress(2, '3D motorra eta hiru plazak deskargatzen…');
-
-      const totalExpectedBytes = PRELOAD_ORDER.reduce(
-        (sum, id) => sum + (EXPECTED_GLB_BYTES[id] || 2500000),
-        0
-      );
-      const sceneFrac = Object.fromEntries(PRELOAD_ORDER.map((id) => [id, 0]));
-      let maxReportedPct = 2;
-
-      const updatePipelineProgress = (statusText) => {
-        let weighted = 0;
-        for (const id of PRELOAD_ORDER) {
-          const w = (EXPECTED_GLB_BYTES[id] || 2500000) / totalExpectedBytes;
-          weighted += sceneFrac[id] * w;
-        }
-        const pct = Math.max(maxReportedPct, Math.min(88, 2 + weighted * 86));
-        maxReportedPct = pct;
-        preloader.setProgress(pct, statusText);
-      };
-
-      // Start core engine + metadata + all 4 GLB downloads simultaneously at t=0
-      const corePromise = ensureCoreEngine();
-      let bvhQueue = Promise.resolve();
-
-      await Promise.all(
-        PRELOAD_ORDER.map(async (sceneId) => {
-          const cfg = SCENE_CONFIGS[sceneId];
-          const expected = EXPECTED_GLB_BYTES[sceneId] || 2500000;
-          preloader.setPlazaState(sceneId, 'downloading', 0);
-
-          const metaPromise = fetchSceneMetadata(sceneId).catch((err) => {
-            console.warn(`[PlazaWalkthrough] Metadata preload warning (${sceneId}):`, err);
-            return null;
-          });
-
-          try {
-            const buffer = await fetchGlbBufferWithProgress(
-              cfg.glbUrl,
-              expected,
-              (received, total, isDone) => {
-                const frac = isDone ? 1 : Math.min(0.99, received / Math.max(total, 1));
-                const dlWeighted = frac * 0.60;
-                if (dlWeighted > sceneFrac[sceneId]) {
-                  sceneFrac[sceneId] = dlWeighted;
-                }
-                preloader.setPlazaState(sceneId, 'downloading', Math.round(frac * 100));
-                updatePipelineProgress();
-              }
-            );
-            sceneFrac[sceneId] = Math.max(sceneFrac[sceneId], 0.60);
-            preloader.setPlazaState(sceneId, 'downloading', 100);
-            updatePipelineProgress();
-
-            const [, meta] = await Promise.all([corePromise, metaPromise]);
-            if (!plazaScene || !controller) return;
-
-            // Decode GLB immediately across parallel Draco workers while slower GLBs stream
-            preloader.setPlazaState(sceneId, 'building', 'DEKODETZEN…');
-            updatePipelineProgress(`${cfg.label} geometria prestatzen…`);
-            const { root } = await plazaScene.preloadPlaza(cfg.glbUrl, meta, sceneId, buffer);
-            sceneFrac[sceneId] = Math.max(sceneFrac[sceneId], 0.82);
-
-            await (bvhQueue = bvhQueue.then(async () => {
-              preloader.setPlazaState(sceneId, 'building', 'TALKAK (BVH)…');
-              updatePipelineProgress(`${cfg.label} talkak eraikitzen…`);
-              controller.prebuildCollider(sceneId, root, meta);
-              sceneFrac[sceneId] = 1.0;
-              preloader.setPlazaState(sceneId, 'ready');
-              updatePipelineProgress(`${cfg.label} prest`);
-              await new Promise((r) => requestAnimationFrame(r));
-            }));
-          } catch (err) {
-            console.warn(`[PlazaWalkthrough] Scene preload warning (${sceneId}):`, err);
-            sceneFrac[sceneId] = 1.0;
-            preloader.setPlazaState(sceneId, 'error', 'ONDOREN');
-            updatePipelineProgress();
-          }
-        })
-      );
-
-      // Phase 4 (88% -> 100%): Pre-warm shaders/IBL, attach Iparragirre + deferred subsystems
-      preloader.setProgress(88, 'Soinu espaziala eta shaderrak prestatzen…');
-      if (plazaScene && controller) {
-        const secondaryIds = PRELOAD_ORDER.filter(
-          (id) => id !== 'iparragirre-plaza' && plazaScene.isScenePreloaded(id)
-        );
-        for (let idx = 0; idx < secondaryIds.length; idx++) {
-          const id = secondaryIds[idx];
-          const cfg = SCENE_CONFIGS[id];
-          const meta = metadataCache.get(id) || null;
-          await plazaScene.loadPlaza(cfg.glbUrl, meta, id);
-          if (!compiledScenes.has(id)) {
-            plazaScene.renderer.compile(plazaScene.scene, plazaScene.camera);
-            compiledScenes.add(id);
-          }
-          preloader.setProgress(89 + ((idx + 1) / Math.max(1, secondaryIds.length)) * 5);
-          await new Promise((r) => requestAnimationFrame(r));
-        }
-
-        const primaryId = plazaScene.isScenePreloaded('iparragirre-plaza')
-          ? 'iparragirre-plaza'
-          : PRELOAD_ORDER.find((id) => plazaScene.isScenePreloaded(id)) || null;
-
-        if (primaryId) {
-          await loadOrSwitchScene(primaryId);
-          preloader.setProgress(96, 'Usoak, audio espaziala eta xehetasunak abiarazten…');
-          await ensureDeferredSubsystems();
-          await new Promise((r) => requestAnimationFrame(r));
-          plazaScene.renderer.compile(plazaScene.scene, plazaScene.camera);
-          compiledScenes.add(primaryId);
-        }
-      }
+      preloader.setProgress(15, '3D motorra abiarazten…');
+      const [manifest] = await Promise.all([fetchManifest(), ensureCoreEngine()]);
+      applyManifestToConfigs(manifest);
+      preloader.setProgress(100, 'Urretxu 3D prest dago');
     } catch (err) {
-      console.warn('[PlazaWalkthrough] Boot preload warning:', err);
+      console.warn('[PlazaWalkthrough] Boot warning:', err);
     } finally {
       bootPreloading = false;
-      preloader.setProgress(100, 'Urretxu 3D prest dago');
       urretxuMap.setLoadState({ ready: true, progress: 100, label: 'Prest' });
-      if (ready) {
-        hud?.setLoadingProgress?.(100, 'Plaza prest dago');
-        hud?.setReady?.(metadata);
-      }
-      await new Promise((r) => requestAnimationFrame(r));
       await preloader.dismiss();
+      // Start silent background streaming once the 2D Urretxu map is interactive
+      setTimeout(() => {
+        backgroundPrefetchRemaining();
+      }, 60);
     }
   }
 

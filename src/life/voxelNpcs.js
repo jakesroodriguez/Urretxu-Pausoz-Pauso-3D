@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { createSharedGLTFLoader } from '../utils/sharedDraco.js';
 import './speechBubbles.css';
 
 const GREET_RADIUS = 4.2;
@@ -449,25 +448,8 @@ export function createVoxelNpcs({ scene, camera, hudRoot }) {
     depthWrite: false,
   });
 
-  const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath('./draco/');
-  let dracoDisposed = false;
-  let pendingLoads = CARTOON_NPC_SPECS.length;
-  const disposeDracoLoader = () => {
-    if (!dracoDisposed) {
-      dracoDisposed = true;
-      dracoLoader.dispose();
-    }
-  };
-  const onAssetSettled = () => {
-    pendingLoads--;
-    if (pendingLoads <= 0) {
-      disposeDracoLoader();
-    }
-  };
-
-  const loader = new GLTFLoader();
-  loader.setDRACOLoader(dracoLoader);
+  const onAssetSettled = () => {};
+  const loader = createSharedGLTFLoader();
   const npcs = [];
   let isHidden = false;
   let disposed = false;
@@ -874,7 +856,7 @@ export function createVoxelNpcs({ scene, camera, hudRoot }) {
   }
 
   function update(dt, state = {}) {
-    if (disposed) return;
+    if (disposed || isHidden) return;
     const clampedDt = dt > 0.1 ? 0.1 : dt > 0 ? dt : 0;
     const activeCam = state.camera || camera;
     const refPos = activeCam?.position || state.playerPos || null;
@@ -888,6 +870,7 @@ export function createVoxelNpcs({ scene, camera, hudRoot }) {
 
   function setHidden(hidden) {
     isHidden = Boolean(hidden);
+    rootGroup.visible = !isHidden;
     if (layerEl) {
       layerEl.classList.toggle('is-hidden', isHidden);
     }
@@ -901,7 +884,6 @@ export function createVoxelNpcs({ scene, camera, hudRoot }) {
   function dispose() {
     if (disposed) return;
     disposed = true;
-    disposeDracoLoader();
 
     for (let i = 0; i < npcs.length; i++) {
       const npc = npcs[i];
@@ -935,6 +917,10 @@ export function createVoxelNpcs({ scene, camera, hudRoot }) {
   }
 
   function setLocationPreset(sceneId) {
+    if (sceneId === 'gernikako-arbola-plaza') {
+      setHidden(true);
+      return;
+    }
     const isPagoeta = sceneId === 'pagoeta-plaza';
     for (let i = 0; i < npcs.length; i++) {
       const npc = npcs[i];

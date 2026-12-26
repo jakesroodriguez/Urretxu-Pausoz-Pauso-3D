@@ -61,23 +61,25 @@ export function createMinimalWorldUi(
   let visible = false;
   let lastBenchVisible = false;
   let lastBenchSitting = false;
+  const ac = new AbortController();
+  const { signal } = ac;
 
   const stopProp = (e) => e.stopPropagation();
-  backBtn.addEventListener('pointerdown', stopProp);
-  backBtn.addEventListener('mousedown', stopProp);
+  backBtn.addEventListener('pointerdown', stopProp, { signal });
+  backBtn.addEventListener('mousedown', stopProp, { signal });
   backBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     backBtn.blur();
     onOpenMap();
-  });
+  }, { signal });
 
-  sitBtn.addEventListener('pointerdown', stopProp);
-  sitBtn.addEventListener('mousedown', stopProp);
+  sitBtn.addEventListener('pointerdown', stopProp, { signal });
+  sitBtn.addEventListener('mousedown', stopProp, { signal });
   sitBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     sitBtn.blur();
     onSitToggle();
-  });
+  }, { signal });
 
   function hideHint() {
     if (hintTimer) {
@@ -100,10 +102,10 @@ export function createMinimalWorldUi(
     hideHint();
   };
 
-  window.addEventListener('keydown', onFirstInput, { passive: true });
-  window.addEventListener('pointerlockchange', () => {
+  window.addEventListener('keydown', onFirstInput, { passive: true, signal });
+  document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement) hideHint();
-  });
+  }, { signal });
 
   return {
     show({ showHint = true } = {}) {
@@ -147,7 +149,7 @@ export function createMinimalWorldUi(
 
     dispose() {
       hideHint();
-      window.removeEventListener('keydown', onFirstInput);
+      ac.abort();
       el.remove();
     },
   };

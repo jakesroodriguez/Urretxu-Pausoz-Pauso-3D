@@ -1663,8 +1663,8 @@ export function createHUD(rootEl, callbacks = {}) {
       }
     }
 
-    // 0 Hz when minimap is collapsed, hidden, or behind a modal/sheet (perf_spec §4)
-    if (!minimapOpen || getAnyOverlayOpen() || minimapCardEl.offsetParent === null) {
+    // 0 Hz when minimap is collapsed, hidden, chrome suppressed, or behind a modal/sheet (zero DOM layout reads)
+    if (!minimapOpen || chromeHidden || getAnyOverlayOpen()) {
       return;
     }
 

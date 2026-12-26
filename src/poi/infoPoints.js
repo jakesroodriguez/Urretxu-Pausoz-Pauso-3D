@@ -494,10 +494,13 @@ function buildArchitecturalMarker3D(landmark, phaseOffset, isMobile) {
       opacity: TIME_PROFILES.day.ringOpacity,
       side: THREE.DoubleSide,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   const groundRing = new THREE.Mesh(groundRingGeo, groundRingMat);
-  groundRing.position.y = 0.03;
+  groundRing.position.y = 0.045;
   root.add(groundRing);
 
   // Subtle concentric hairline inlay inside pavement ring
@@ -514,10 +517,13 @@ function buildArchitecturalMarker3D(landmark, phaseOffset, isMobile) {
       opacity: TIME_PROFILES.day.innerRingOpacity,
       side: THREE.DoubleSide,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
-  innerRing.position.y = 0.028;
+  innerRing.position.y = 0.042;
   root.add(innerRing);
 
   // 2. Machined brass base collar + slender anodized architectural stem
@@ -626,6 +632,10 @@ function buildArchitecturalMarker3D(landmark, phaseOffset, isMobile) {
   root.add(badgeSprite);
 
   markNoCollision(root);
+  root.userData.__skipGtao = true;
+  root.traverse((child) => {
+    child.userData.__skipGtao = true;
+  });
 
   return {
     landmark,

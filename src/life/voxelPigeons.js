@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { createSharedGLTFLoader } from '../utils/sharedDraco.js';
 
 /**
  * Plaza Iparragirreko usoak (Rigged 3D Rock Pigeons — Columba livia).
@@ -245,22 +244,26 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
   // Scratch coordinates & terrain raycaster (zero per-frame allocations)
   const _audioPos = { x: 0, y: 0, z: 0 };
   const _groundRaycaster = new THREE.Raycaster();
+  _groundRaycaster.firstHitOnly = true;
   const _rayOrigin = new THREE.Vector3();
   const _rayDown = new THREE.Vector3(0, -1, 0);
   const _rayHits = [];
 
   function refreshGroundMeshes(sceneId, root) {
     groundMeshes = [];
-    if (sceneId !== 'santa-barbara' || !root || typeof root.traverse !== 'function') {
+    if (!root || typeof root.traverse !== 'function') {
       return;
     }
     root.traverse((obj) => {
       if (
         obj.isMesh &&
         obj.visible &&
-        /M01_Terreno|M01_Explanada|M01_Escalinata/i.test(obj.name || '') &&
+        /Pavimento_Losas|Granito_Explanada|Adoquin_Oscuro|Asfalto_Gris|M01_Explanada|M01_Plataforma/i.test(obj.name || '') &&
         !/_NoShadow/i.test(obj.name || '')
       ) {
+        if (obj.geometry && !obj.geometry.boundsTree && typeof obj.geometry.computeBoundsTree === 'function') {
+          obj.geometry.computeBoundsTree();
+        }
         groundMeshes.push(obj);
       }
     });
@@ -390,18 +393,9 @@ export function createVoxelPigeons({ scene, onTakeoff = null, onCoo = null } = {
     playClip(p, 'Idle', 0.12, 0.85 + Math.random() * 0.25);
   }
 
-  // Load rigged Rock Pigeon GLB asynchronously with local Draco decoder
-  let dracoDisposed = false;
-  const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath('./draco/');
-  const disposeDracoLoader = () => {
-    if (!dracoDisposed) {
-      dracoDisposed = true;
-      dracoLoader.dispose();
-    }
-  };
-  const gltfLoader = new GLTFLoader();
-  gltfLoader.setDRACOLoader(dracoLoader);
+  // Load rigged Rock Pigeon GLB asynchronously with shared singleton Draco decoder
+  const disposeDracoLoader = () => {};
+  const gltfLoader = createSharedGLTFLoader();
 
   gltfLoader.load(
     './models/pigeon.glb?v=1',

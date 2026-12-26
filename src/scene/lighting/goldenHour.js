@@ -3,8 +3,8 @@ import iparragirreLight from './iparragirre-light.json';
 import iparragirreSky from './iparragirre-sky.json';
 import pagoetaLight from './pagoeta-light.json';
 import pagoetaSky from './pagoeta-sky.json';
-import santaBarbaraLight from './santa-barbara-light.json';
-import santaBarbaraSky from './santa-barbara-sky.json';
+import gernikakoLight from './gernikako-light.json';
+import gernikakoSky from './gernikako-sky.json';
 
 export { DEFAULT_SCENE_ID, DEFAULT_TIME_OF_DAY } from './defaults.js';
 
@@ -28,6 +28,5 @@ function createGoldenHourPreset(light, sky) {
 export const GOLDEN_HOUR_PRESETS = {
   'iparragirre-plaza': createGoldenHourPreset(iparragirreLight, iparragirreSky),
   'pagoeta-plaza': createGoldenHourPreset(pagoetaLight, pagoetaSky),
-  'santa-barbara': createGoldenHourPreset(santaBarbaraLight, santaBarbaraSky),
-  'gernikako-arbola-plaza': createGoldenHourPreset(iparragirreLight, iparragirreSky),
+  'gernikako-arbola-plaza': createGoldenHourPreset(gernikakoLight, gernikakoSky),
 };

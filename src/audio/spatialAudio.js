@@ -125,7 +125,7 @@ function inspectRootBellsAndScene(root) {
         detectedSceneId = 'gernikako-arbola-plaza';
       } else if (/Ermita_Campana_Bronce|Arbol_SB_Copas_Merged|Hierba_Campa_NoShadow/i.test(name)) {
         detectedSceneId = 'santa-barbara';
-      } else if (/Arbol_Pagoeta_Copas_Merged|Iglesia_Campanario|Aspace_AlaBlanca_Estructura/i.test(name)) {
+      } else if (/Arbol_Pagoeta_Copas_Merged|Iglesia_Campanario|Aspace_AlaBlanca_Estructura|Aspace_Convento_Merged/i.test(name)) {
         detectedSceneId = 'pagoeta-plaza';
       } else if (/Col_01_Base_Plaza|Iglesia_Campana_Este|Ayto_Banderas/i.test(name)) {
         detectedSceneId = 'iparragirre-plaza';

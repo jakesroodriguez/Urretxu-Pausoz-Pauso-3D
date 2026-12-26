@@ -180,15 +180,19 @@ function setupAnimatedFountain(parentGroup) {
   });
   disposables.push(dropGeo, dropMat);
 
+  const dropInst = new THREE.InstancedMesh(dropGeo, dropMat, DROP_COUNT);
+  dropInst.name = 'Fountain_Splash_Instanced';
+  dropInst.frustumCulled = false;
+  dropInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  fountainGroup.add(dropInst);
+  const dropDummy = new THREE.Object3D();
+
   const droplets = [];
   for (let i = 0; i < DROP_COUNT; i++) {
-    const m = new THREE.Mesh(dropGeo, dropMat);
     const angle = (i / DROP_COUNT) * TAU + (i % 3) * 0.35;
     const speed = 0.22 + (i % 5) * 0.055;
     const up = 0.42 + (i % 4) * 0.09;
-    fountainGroup.add(m);
     droplets.push({
-      mesh: m,
       phase: (i / DROP_COUNT) * 0.42,
       life: 0.34 + (i % 4) * 0.05,
       vx: Math.cos(angle) * speed,
@@ -213,11 +217,15 @@ function setupAnimatedFountain(parentGroup) {
         const py = FOUNTAIN_IMPACT.y + d.vy * t - 2.6 * t * t;
         const pz = FOUNTAIN_IMPACT.z + d.vz * t;
         const sc = Math.max(0.15, 1.0 - t / d.life);
-        d.mesh.position.set(px, Math.max(FOUNTAIN_IMPACT.y - 0.01, py), pz);
-        d.mesh.scale.setScalar(sc);
+        dropDummy.position.set(px, Math.max(FOUNTAIN_IMPACT.y - 0.01, py), pz);
+        dropDummy.scale.setScalar(sc);
+        dropDummy.updateMatrix();
+        dropInst.setMatrixAt(i, dropDummy.matrix);
       }
+      dropInst.instanceMatrix.needsUpdate = true;
     },
     dispose() {
+      dropInst.dispose?.();
       for (const r of disposables) r.dispose?.();
     },
   };
@@ -251,7 +259,23 @@ function setupFallingLeaves(parentGroup, isMobile) {
   });
 
   const LEAF_COUNT = isMobile ? 20 : 34;
+  const perQuadCounts = [0, 0, 0, 0];
+  for (let i = 0; i < LEAF_COUNT; i++) perQuadCounts[i % 4] += 1;
+
+  const leafInsts = geos.map((g, qIdx) => {
+    const inst = new THREE.InstancedMesh(g, leafMat, Math.max(1, perQuadCounts[qIdx]));
+    inst.count = perQuadCounts[qIdx];
+    inst.castShadow = false;
+    inst.receiveShadow = false;
+    inst.frustumCulled = false;
+    inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    leafGroup.add(inst);
+    return inst;
+  });
+
+  const leafDummy = new THREE.Object3D();
   const leaves = [];
+  const quadWriteIdx = [0, 0, 0, 0];
 
   function resetLeaf(leaf, randomProgress = false) {
     const canopy = activeTreeCanopies[leaf.treeIndex % activeTreeCanopies.length];
@@ -273,17 +297,16 @@ function setupFallingLeaves(parentGroup, isMobile) {
     leaf.groundTimer = 0;
     leaf.groundDuration = 2.2 + Math.random() * 2.4;
     leaf.scale = 0.82 + Math.random() * 0.50;
-    leaf.mesh.scale.setScalar(leaf.scale);
+    leaf.rotX = Math.PI * 0.5;
+    leaf.rotZ = 0;
   }
 
   for (let i = 0; i < LEAF_COUNT; i++) {
-    const mesh = new THREE.Mesh(geos[i % 4], leafMat);
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    leafGroup.add(mesh);
-
+    const q = i % 4;
+    const instIdx = quadWriteIdx[q]++;
     const leaf = {
-      mesh,
+      quad: q,
+      instIdx,
       treeIndex: i,
       x: 0,
       y: 0,
@@ -299,6 +322,8 @@ function setupFallingLeaves(parentGroup, isMobile) {
       groundTimer: 0,
       groundDuration: 2.5,
       scale: 1.0,
+      rotX: Math.PI * 0.5,
+      rotZ: 0,
     };
     resetLeaf(leaf, true);
     leaves.push(leaf);
@@ -310,7 +335,6 @@ function setupFallingLeaves(parentGroup, isMobile) {
 
       for (let i = 0; i < leaves.length; i++) {
         const l = leaves[i];
-        // Parterre central grass sits at y~0.52 only in Iparragirre Plaza
         const onParterre =
           activeTreeCanopies === TREE_CANOPIES_IPARRAGIRRE &&
           l.x >= -10.2 &&
@@ -319,6 +343,8 @@ function setupFallingLeaves(parentGroup, isMobile) {
           l.z <= -2.2;
         const floorY = onParterre ? 0.53 : 0.014;
 
+        let drawScale = l.scale;
+        let rotY = elapsed * l.spinY + l.phase;
         if (l.y > floorY) {
           l.y -= l.fallSpeed * dt;
           const sway = Math.sin(elapsed * l.swayFreq + l.phase);
@@ -326,27 +352,32 @@ function setupFallingLeaves(parentGroup, isMobile) {
           l.x += (l.windX * windBoost + sway * l.swayAmp * 0.55) * dt;
           l.z += (l.windZ * windBoost + swayCos * l.swayAmp * 0.45) * dt;
 
-          l.mesh.position.set(l.x, Math.max(floorY, l.y), l.z);
-          l.mesh.rotation.set(
-            Math.PI * 0.5 + sway * 0.62,
-            elapsed * l.spinY + l.phase,
-            swayCos * 0.58
-          );
+          l.rotX = Math.PI * 0.5 + sway * 0.62;
+          l.rotZ = swayCos * 0.58;
+          leafDummy.position.set(l.x, Math.max(floorY, l.y), l.z);
         } else {
           l.groundTimer += dt;
-          // Gently flatten onto pavement/grass and shrink away before respawning in canopy
           const fadeOut = l.groundTimer > l.groundDuration - 0.5
             ? Math.max(0.01, (l.groundDuration - l.groundTimer) / 0.5)
             : 1.0;
-          l.mesh.position.set(l.x, floorY, l.z);
-          l.mesh.rotation.x += (-Math.PI * 0.5 - l.mesh.rotation.x) * Math.min(1, dt * 6);
-          l.mesh.rotation.z += (0 - l.mesh.rotation.z) * Math.min(1, dt * 6);
-          l.mesh.scale.setScalar(l.scale * fadeOut);
+          drawScale = l.scale * fadeOut;
+          l.rotX += (-Math.PI * 0.5 - l.rotX) * Math.min(1, dt * 6);
+          l.rotZ += (0 - l.rotZ) * Math.min(1, dt * 6);
+          leafDummy.position.set(l.x, floorY, l.z);
 
           if (l.groundTimer >= l.groundDuration) {
             resetLeaf(l, false);
           }
         }
+
+        leafDummy.rotation.set(l.rotX, rotY, l.rotZ);
+        leafDummy.scale.setScalar(drawScale);
+        leafDummy.updateMatrix();
+        leafInsts[l.quad].setMatrixAt(l.instIdx, leafDummy.matrix);
+      }
+
+      for (let q = 0; q < leafInsts.length; q++) {
+        leafInsts[q].instanceMatrix.needsUpdate = true;
       }
     },
     resetAll() {
@@ -355,6 +386,7 @@ function setupFallingLeaves(parentGroup, isMobile) {
       }
     },
     dispose() {
+      for (const inst of leafInsts) inst.dispose?.();
       for (const r of disposables) r.dispose?.();
     },
   };
@@ -366,6 +398,7 @@ function setupWavingFlags(initialRoot) {
     uWindStrength: { value: 1.0 },
   };
   const attachedRoots = new WeakSet();
+  const clonedFlagMaterials = new Set();
   const CLOTH_MAT_RE = /Bandera_|Flor_Roja|Verde_Pino/i;
 
   function computeHorizontalFlagBasis(geometry) {
@@ -455,6 +488,7 @@ function setupWavingFlags(initialRoot) {
       const clonedMats = mats.map((origMat) => {
         if (!origMat || !CLOTH_MAT_RE.test(origMat.name || '')) return origMat;
         const mat = origMat.clone();
+        clonedFlagMaterials.add(mat);
         mat.side = THREE.DoubleSide;
         if (horizBasis) {
           mat.onBeforeCompile = (shader) => {
@@ -547,7 +581,12 @@ function setupWavingFlags(initialRoot) {
       const targetWind = weather === 'sirimiri' || weather === 'snow' ? 1.55 : 1.0;
       windUniforms.uWindStrength.value += (targetWind - windUniforms.uWindStrength.value) * Math.min(1, dt * 2.5);
     },
-    dispose() {},
+    dispose() {
+      for (const m of clonedFlagMaterials) {
+        m.dispose();
+      }
+      clonedFlagMaterials.clear();
+    },
   };
 }
 

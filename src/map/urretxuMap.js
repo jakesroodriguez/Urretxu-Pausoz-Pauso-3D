@@ -429,12 +429,15 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
     onSelectLocation(targetPin);
   }
 
-  // Event bindings
+  // Event bindings (cleaned up atomically via AbortController on dispose)
+  const ac = new AbortController();
+  const { signal } = ac;
+
   navButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       activeKey = btn.dataset.navKey || 'urretxu';
       renderEditorial();
-    });
+    }, { signal });
   });
 
   regionPaths.forEach((path) => {
@@ -453,14 +456,14 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
     path.addEventListener('click', (e) => {
       e.stopPropagation();
       handleRegionActivate();
-    });
+    }, { signal });
 
     path.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         handleRegionActivate();
       }
-    });
+    }, { signal });
   });
 
   root.querySelectorAll('[data-action="enter-plaza"], [data-action="quick-enter"]').forEach((el) => {
@@ -468,26 +471,26 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
     el.addEventListener('click', (e) => {
       e.stopPropagation();
       triggerEnterPlaza(sceneId);
-    });
+    }, { signal });
     el.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         triggerEnterPlaza(sceneId);
       }
-    });
+    }, { signal });
   });
 
   root.querySelector('[data-action="reset-overview"]')?.addEventListener('click', () => {
     activeKey = 'urretxu';
     resetView();
     renderEditorial();
-  });
+  }, { signal });
 
   zoomBtns.forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       setZoom(btn.dataset.zoom === 'in' ? zoom + 0.3 : zoom - 0.3);
-    });
+    }, { signal });
   });
 
   stageWrap.addEventListener(
@@ -497,7 +500,7 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
       e.preventDefault();
       setZoom(zoom + (e.deltaY < 0 ? 0.16 : -0.16));
     },
-    { passive: false }
+    { passive: false, signal }
   );
 
   // Subtle drag pan when zoomed
@@ -514,20 +517,20 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
     dragStartY = e.clientY;
     origPanX = panX;
     origPanY = panY;
-  });
+  }, { signal });
 
   stageWrap.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     panX = origPanX + (e.clientX - dragStartX);
     panY = origPanY + (e.clientY - dragStartY);
     applyTransform();
-  });
+  }, { signal });
 
   const endDrag = () => {
     dragging = false;
   };
-  stageWrap.addEventListener('pointerup', endDrag);
-  stageWrap.addEventListener('pointercancel', endDrag);
+  stageWrap.addEventListener('pointerup', endDrag, { signal });
+  stageWrap.addEventListener('pointercancel', endDrag, { signal });
 
   renderEditorial();
   applyTransform();
@@ -635,6 +638,7 @@ export function createUrretxuMap({ root, onSelectLocation = () => {} } = {}) {
         clearTimeout(enterTimer);
         enterTimer = null;
       }
+      ac.abort();
       root.classList.remove('urretxu-map-root');
       root.replaceChildren();
     },

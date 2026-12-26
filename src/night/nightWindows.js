@@ -11,7 +11,7 @@ const GLASS_MATERIAL_NAMES = new Set([
 ]);
 
 const GLASS_MATERIAL_SUFFIX_RE =
-  /^(MAT_Ayto_Cristal_Oscuro|MAT_Ayto_Cristal_Lucernario|MAT_Cristal_Oscuro)(?:\.\d+)?$/i;
+  /^(MAT_Ayto_Cristal_Oscuro|MAT_Ayto_Cristal_Lucernario|MAT_Cristal_Oscuro|MAT_Iglesia_Vidrio_Opaco|MAT_Iglesia_Vidrio_Plomado|MAT_Aspace_Vidrio_Claro|MAT_Aspace_Vidrio_Menta)(?:\.\d+)?$/i;
 
 const NODE_WINDOW_GLASS_RE = /Ventana.*Cristal/i;
 
@@ -52,6 +52,12 @@ function createBucketMaterial(templateMaterial, hexColor) {
 
   mat.emissive.setHex(hexColor);
   mat.emissiveIntensity = 0;
+  if (templateMaterial?.onBeforeCompile) {
+    mat.onBeforeCompile = templateMaterial.onBeforeCompile;
+    if (templateMaterial.customProgramCacheKey) {
+      mat.customProgramCacheKey = templateMaterial.customProgramCacheKey;
+    }
+  }
   mat.needsUpdate = true;
   return mat;
 }
@@ -83,12 +89,11 @@ export function createNightWindows({ root }) {
   const restoredEntries = [];
   /** @type {Array<{ material: THREE.Material, phase: number, freqA: number, freqB: number }>} */
   const buckets = [];
-  let templateMaterial = null;
+  /** @type {Map<THREE.Material, Array<{ material: THREE.Material, phase: number, freqA: number, freqB: number }>>} */
+  const bucketsBySource = new Map();
   let assignedCount = 0;
 
-  // First pass collects matched slots so all 3 shared buckets clone from a
-  // consistent template glass material if one exists.
-  /** @type {Array<{ mesh: THREE.Mesh, slotIndex: number }>} */
+  /** @type {Array<{ mesh: THREE.Mesh, slotIndex: number, sourceMat: THREE.Material }>} */
   const matchedSlots = [];
 
   root.traverse((node) => {
@@ -103,10 +108,7 @@ export function createNightWindows({ root }) {
       if (!mat) continue;
 
       if (nodeMatches || isGlassMaterial(mat)) {
-        if (!templateMaterial) {
-          templateMaterial = mat;
-        }
-        matchedSlots.push({ mesh: node, slotIndex: i });
+        matchedSlots.push({ mesh: node, slotIndex: i, sourceMat: mat });
         meshMatched = true;
       }
     }
@@ -120,23 +122,28 @@ export function createNightWindows({ root }) {
   });
 
   if (matchedSlots.length > 0) {
-    for (let i = 0; i < BUCKET_CONFIGS.length; i += 1) {
-      const cfg = BUCKET_CONFIGS[i];
-      buckets.push({
-        material: createBucketMaterial(templateMaterial, cfg.hex),
-        phase: cfg.phase,
-        freqA: cfg.freqA,
-        freqB: cfg.freqB,
-      });
-    }
-
     // Track per-mesh cloned material arrays for multi-material meshes without
     // allocating extra arrays on single-material meshes.
     const meshArrayMap = new Map();
 
     for (let i = 0; i < matchedSlots.length; i += 1) {
-      const { mesh, slotIndex } = matchedSlots[i];
-      const bucket = buckets[assignedCount % buckets.length];
+      const { mesh, slotIndex, sourceMat } = matchedSlots[i];
+      let sourceBuckets = bucketsBySource.get(sourceMat);
+      if (!sourceBuckets) {
+        sourceBuckets = BUCKET_CONFIGS.map((cfg) => {
+          const b = {
+            material: createBucketMaterial(sourceMat, cfg.hex),
+            phase: cfg.phase,
+            freqA: cfg.freqA,
+            freqB: cfg.freqB,
+          };
+          buckets.push(b);
+          return b;
+        });
+        bucketsBySource.set(sourceMat, sourceBuckets);
+      }
+
+      const bucket = sourceBuckets[assignedCount % sourceBuckets.length];
       assignedCount += 1;
 
       if (Array.isArray(mesh.material)) {

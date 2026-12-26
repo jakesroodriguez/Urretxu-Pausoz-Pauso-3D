@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { getSharedDracoLoader } from '../utils/sharedDraco.js';
+import { createSharedGLTFLoader } from '../utils/sharedDraco.js';
+import { getSharedKtx2Loader } from '../utils/sharedKtx2.js';
 import { isMobileDevice } from '../utils/device.js';
 import { createHyperSky } from './hyperSky.js';
 import { createPhotorealMaterialEngine } from './photorealMaterials.js';
 import { createPostProcessing } from './postProcessing.js';
+import { createQualityManager } from './qualityManager.js';
 import { DEFAULT_SCENE_ID, DEFAULT_TIME_OF_DAY, GOLDEN_HOUR_PRESETS } from './lighting/goldenHour.js';
 
 // ============================================================================
@@ -256,7 +257,7 @@ function selectFarthestPointPositions(positions, maxCount) {
 // Main Factory: createPlazaScene
 // ============================================================================
 
-export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAULT_TIME_OF_DAY } = {}) {
+export function createPlazaScene({ canvas, onProgress, onEvictScene, initialTimeOfDay = DEFAULT_TIME_OF_DAY } = {}) {
   const targetCanvas = canvas || document.getElementById('plaza-canvas');
   if (!targetCanvas) {
     throw new Error('[plazaScene] No canvas element provided or found (#plaza-canvas).');
@@ -276,8 +277,6 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   const isMobile = isMobileDevice();
   const getDeviceDpr = () =>
     typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  const staticDprCap = Math.min(getDeviceDpr(), isMobile ? 1.35 : 1.75);
-  const dprFloor = isMobile ? 0.85 : 1.0;
 
   const getSize = () => ({
     width: Math.max(1, targetCanvas.clientWidth || window.innerWidth),
@@ -299,19 +298,24 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   const camera = new THREE.PerspectiveCamera(targetFov, initAspect, 0.1, 400);
   camera.position.set(0, 1.7, 14);
 
-  // --- Renderer & Dynamic DPR Scaler State ---
+  // --- Renderer (no redundant canvas MSAA; Composer HDR target handles MSAA) ---
+  const renderer = new THREE.WebGLRenderer({
+    canvas: targetCanvas,
+    antialias: false,
+    stencil: false,
+    powerPreference: 'high-performance',
+  });
+  const qualityManager = createQualityManager(renderer);
+  let qualityProfile = qualityManager.getProfile();
+  let staticDprCap = Math.min(getDeviceDpr(), qualityProfile.maxDpr);
+  let dprFloor = qualityProfile.minDpr;
   let currentDpr = Math.min(getDeviceDpr(), staticDprCap);
   let emaDt = 1 / 60;
   let lowFpsDuration = 0;
   let highFpsDuration = 0;
   let dprCooldown = 0;
-  let resumeGraceTime = 1.0; // Skip initial warmup / tab-resume spikes
+  let resumeGraceTime = 1.0;
 
-  const renderer = new THREE.WebGLRenderer({
-    canvas: targetCanvas,
-    antialias: true,
-    powerPreference: 'high-performance',
-  });
   renderer.setPixelRatio(currentDpr);
   renderer.setSize(initW, initH, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -347,7 +351,7 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   keyLight.name = 'Plaza_MainSunLight';
   keyLight.position.copy(initPreset.keyPos);
   keyLight.castShadow = true;
-  const shadowSize = isMobile ? 1024 : 2048;
+  const shadowSize = qualityProfile.shadowSize;
   keyLight.shadow.mapSize.set(shadowSize, shadowSize);
   keyLight.shadow.bias = -0.00025;
   keyLight.shadow.normalBias = 0.022;
@@ -387,8 +391,14 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   lanternGroup.name = 'Plaza_LanternLights';
   scene.add(lanternGroup);
 
-  const photorealMaterials = createPhotorealMaterialEngine(renderer, { isMobile });
-  const postProcessing = createPostProcessing({ renderer, scene, camera, isMobile });
+  getSharedKtx2Loader(renderer);
+  const photorealMaterials = createPhotorealMaterialEngine(renderer, { isMobile, qualityProfile });
+  const postProcessing = createPostProcessing({ renderer, scene, camera, isMobile, qualityProfile });
+
+  let currentWetness = 0;
+  let targetWetness = 0;
+  let currentNightGlow = initMode === 'night' ? 1.0 : initMode === 'sunset' ? 0.55 : 0.0;
+  let targetNightGlow = currentNightGlow;
 
   // --- Internal State ---
   let currentMode = initMode;
@@ -396,7 +406,7 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   let plazaRoot = null;
   let hasVoxelSunInModel = false;
   let visualTransitionRemaining = 0;
-  const SHADOW_UPDATE_INTERVAL = isMobile ? 0.50 : 0.25;
+  let shadowUpdateInterval = qualityProfile.shadowIntervalSec;
   let shadowUpdateAccum = 0;
 
   const sceneCache = new Map();
@@ -512,6 +522,11 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
       shadowUpdateAccum = 0;
     }
     postProcessing.setTimeOfDay(mode);
+    targetNightGlow = mode === 'night' ? 1.0 : mode === 'sunset' ? 0.55 : 0.0;
+    if (immediate) {
+      currentNightGlow = targetNightGlow;
+      photorealMaterials.setNightGlow(currentNightGlow);
+    }
   }
 
   function applyVisualLerp(alpha) {
@@ -676,7 +691,13 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   }
 
   function setWeather(weather, immediate = false) {
+    const normalizedWeather = String(weather || '').toLowerCase();
     hyperSky.setWeather(weather, Boolean(immediate));
+    targetWetness = normalizedWeather === 'sirimiri' ? 1.0 : normalizedWeather === 'cloudy' ? 0.25 : 0.0;
+    if (immediate) {
+      currentWetness = targetWetness;
+      photorealMaterials.setWetness(currentWetness);
+    }
   }
 
   // --- Public API: Adaptive Lens (0.5x / 1x) ---
@@ -1035,8 +1056,7 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     }
 
     const inflight = (async () => {
-      const loader = new GLTFLoader();
-      loader.setDRACOLoader(getSharedDracoLoader());
+      const loader = createSharedGLTFLoader(renderer);
       let lastReportedPct = -1;
 
       const reportProgress = (pct) => {
@@ -1120,8 +1140,26 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     }
 
     const entry = sceneCache.get(resolvedId);
+    // Refresh LRU insertion order
+    sceneCache.delete(resolvedId);
+    sceneCache.set(resolvedId, entry);
+
     plazaRoot = entry.root;
     scene.add(plazaRoot);
+
+    // LRU eviction on constrained profiles (e.g. maxResidentScenes === 1 on Mobile)
+    const maxResident = Math.max(1, qualityProfile.maxResidentScenes || 1);
+    while (sceneCache.size > maxResident) {
+      const oldestId = sceneCache.keys().next().value;
+      if (!oldestId || oldestId === resolvedId) break;
+      const oldEntry = sceneCache.get(oldestId);
+      sceneCache.delete(oldestId);
+      if (oldEntry?.root && oldEntry.root !== plazaRoot) {
+        if (oldEntry.root.parent === scene) scene.remove(oldEntry.root);
+        disposeRootResources(oldEntry.root);
+      }
+      onEvictScene?.(oldestId);
+    }
 
     for (let i = 0; i < entry.voxelSunObjects.length; i++) {
       voxelSunObjects.push(entry.voxelSunObjects[i]);
@@ -1142,6 +1180,7 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     photorealMaterials.setActiveScene(lightingSceneId);
     configureShadowCamera();
     applyPresetTargets(currentMode, true);
+    postProcessing.rebuildGtaoExclusions();
 
     return {
       root: plazaRoot,
@@ -1259,15 +1298,22 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
         shadowUpdateAccum = 0;
       }
     } else if (!introFlight && renderer.shadowMap.enabled && !renderer.shadowMap.autoUpdate) {
-      // Smart ~20 Hz shadow map refresh during active gameplay (instead of 60 Hz)
       shadowUpdateAccum += safeDt;
-      if (shadowUpdateAccum >= SHADOW_UPDATE_INTERVAL) {
+      if (shadowUpdateAccum >= shadowUpdateInterval) {
         shadowUpdateAccum = 0;
         renderer.shadowMap.needsUpdate = true;
       }
     }
 
     // Advance volumetric cloud drift, water ripples, weather transitions & keep sky dome centered on camera
+    if (Math.abs(currentWetness - targetWetness) > 0.001) {
+      currentWetness += (targetWetness - currentWetness) * Math.min(1, safeDt * 1.4);
+      photorealMaterials.setWetness(currentWetness);
+    }
+    if (Math.abs(currentNightGlow - targetNightGlow) > 0.001) {
+      currentNightGlow += (targetNightGlow - currentNightGlow) * Math.min(1, safeDt * 2.0);
+      photorealMaterials.setNightGlow(currentNightGlow);
+    }
     photorealMaterials.update(elapsedTime);
     hyperSky.update(safeDt, camera.position);
 
@@ -1341,6 +1387,23 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
   // Apply initial time-of-day preset immediately (single PMREM cubemap bake at boot)
   applyPresetTargets(initMode, true);
 
+  function setQualityProfile(nextId) {
+    qualityProfile = qualityManager.setProfile(nextId);
+    staticDprCap = Math.min(getDeviceDpr(), qualityProfile.maxDpr);
+    dprFloor = qualityProfile.minDpr;
+    shadowUpdateInterval = qualityProfile.shadowIntervalSec;
+    if (keyLight.shadow.mapSize.width !== qualityProfile.shadowSize) {
+      keyLight.shadow.mapSize.set(qualityProfile.shadowSize, qualityProfile.shadowSize);
+      keyLight.shadow.map?.dispose();
+      keyLight.shadow.map = null;
+      renderer.shadowMap.needsUpdate = true;
+    }
+    postProcessing.setQualityProfile(qualityProfile);
+    photorealMaterials.setQualityProfile(qualityProfile);
+    resize();
+    return qualityProfile;
+  }
+
   return {
     scene,
     camera,
@@ -1358,6 +1421,10 @@ export function createPlazaScene({ canvas, onProgress, initialTimeOfDay = DEFAUL
     getLensFov,
     getCurrentDpr,
     setQualityScale,
+    setQualityProfile,
+    getQualityProfile: () => qualityManager.getProfile(),
+    rebuildGtaoExclusions: postProcessing.rebuildGtaoExclusions,
+    setFpvMotionBlur: postProcessing.setFpvMotionBlur,
     render,
     update,
     resize,
